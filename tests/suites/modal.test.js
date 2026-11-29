@@ -667,6 +667,9 @@ export default function register(test) {
                 emitDoc,
                 runZeroTimers,
                 getActiveElement: () => activeElement,
+                setActiveElement: el => {
+                    activeElement = el;
+                },
                 setTimeout: (callback, ms) => {
                     timeouts.push({ callback, ms });
                 }
@@ -687,12 +690,22 @@ export default function register(test) {
         });
         dd.input.value = 'x Bar';
 
-        // 1° tap: apre la tendina senza focus su input e poi sblocca readonly
+        // 1° tap da campo testuale gia focalizzato: fa blur sul campo attivo, apre la tendina senza focus su input e poi sblocca readonly
+        let otherFieldBlurred = false;
+        const otherField = {
+            blur() {
+                otherFieldBlurred = true;
+                dd.setActiveElement(null);
+            }
+        };
+        dd.setActiveElement(otherField);
+
         let firstPrevented = false;
         dd.input.listeners.touchstart();
         dd.input.listeners.mousedown({ preventDefault() { firstPrevented = true; } });
         dd.input.listeners.click();
         assert.equal(firstPrevented, true);
+        assert.equal(otherFieldBlurred, true);
         assert(dd.classes.has('open'));
         assert.equal(dd.getActiveElement(), null);
 

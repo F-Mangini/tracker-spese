@@ -211,6 +211,20 @@ export const ModalInteractions = (() => {
             }, 0);
         };
 
+        const blurOtherActiveElement = () => {
+            const activeEl = activeDocument && activeDocument.activeElement;
+            if (
+                !activeEl ||
+                activeEl === input ||
+                activeEl === activeDocument.body ||
+                activeEl === activeDocument.documentElement ||
+                typeof activeEl.blur !== 'function'
+            ) {
+                return;
+            }
+            try { activeEl.blur(); } catch (_) { }
+        };
+
         const closeAfterBlur = () => {
             const defer = getDefer(options);
             const ignoreBlur = ignoreNextBlurClose;
@@ -257,6 +271,7 @@ export const ModalInteractions = (() => {
                         if (input.readOnly) setReadOnlyState(input, false);
                     } else {
                         if (e && typeof e.preventDefault === 'function') e.preventDefault();
+                        blurOtherActiveElement();
                         call(onOpen);
                         scheduleAppleUnlock();
                     }

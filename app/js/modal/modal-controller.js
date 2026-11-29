@@ -2,7 +2,10 @@
    MODAL CONTROLLER - lifecycle modifica spesa
    ============================================ */
 
-const ModalController = (() => {
+import { ModalFormController } from './modal-form-controller.js';
+import { ModalMobileController } from './modal-mobile-controller.js';
+
+export const ModalController = (() => {
     function getDocument(options) {
         return options.document || document;
     }
@@ -117,6 +120,7 @@ const ModalController = (() => {
 
         formController.bindPickerFields({
             document: doc,
+            window: win,
             bindPicker: el => options.bindNonStickyNativePicker(el),
             getViewportHeight: () => options.getViewportHeight(),
             setLastViewportHeight: value => options.setLastViewportHeight(value)
@@ -143,6 +147,10 @@ const ModalController = (() => {
         win.addEventListener('popstate', () => options.handlePopstate());
 
         formController.bindPlainFieldEnterBlur({ document: doc });
+
+        if (mobileController && typeof mobileController.bindOverlayTouchLock === 'function') {
+            mobileController.bindOverlayTouchLock({ document: doc });
+        }
     }
 
     function open(options = {}, id) {

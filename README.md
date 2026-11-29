@@ -7,7 +7,7 @@ L'app nasce per essere veloce da usare, soprattutto da smartphone Android: si ap
 ## Principi
 
 - **Local-first e privata**: i dati sono salvati in `localStorage`, senza server applicativo.
-- **Semplice da mantenere**: HTML, CSS e JavaScript vanilla, con deploy statico.
+- **Semplice da mantenere**: HTML, CSS ed ES Modules JavaScript vanilla (`<script type="module">`), senza build step, con deploy statico.
 - **Mobile-first pragmatico**: Android e uso quotidiano personale sono la priorita; iOS e browser desktop vanno mantenuti dignitosi senza complicare troppo il progetto.
 - **Backup esplicito**: l'app supporta import/export JSON e CSV; ogni modifica ai dati deve rispettare questa possibilita.
 - **Aggiornamenti controllati**: l'app installabile/offline resta su una versione scelta e si aggiorna solo su richiesta esplicita dell'utente.
@@ -36,6 +36,7 @@ La baseline PWA/offline e completata e pubblicata su `main`: Chart.js e incluso 
 .
 +-- README.md
 +-- AGENTS.md
++-- package.json
 +-- releases.json
 +-- releases/
 |   +-- v2026.05.30/
@@ -53,12 +54,18 @@ La baseline PWA/offline e completata e pubblicata su `main`: Chart.js e incluso 
 |   +-- ROADMAP.md
 +-- note/
 |   +-- note_di_progetto.txt
++-- scripts/
+|   +-- sync-precache.js
+|   +-- cut-release.js
+|   +-- lib/pwa-assets.js
 +-- tests/
 |   +-- run-tests.js
+|   +-- helpers.js
+|   +-- suites/
 +-- app/
     +-- index.html
     +-- manifest.json
-    +-- css/style.css
+    +-- css/          # fogli di stile modulari per area e scala z-index
     +-- vendor/       # librerie terze locali necessarie all'offline
     +-- js/
         +-- core/        # boot, stato, config, refresh e wiring applicativo
@@ -93,21 +100,26 @@ Questa lista deve restare completa: se nasce un nuovo documento, va aggiunto qui
 
 ## Sviluppo Locale
 
-L'app non richiede build. Si puo aprire direttamente `app/index.html` oppure servire la cartella con un server statico.
+L'app usa ES Modules nativi (`<script type="module">`) e non richiede build step. Va servita tramite un server HTTP locale (non tramite `file://`, bloccato dai browser per i moduli ES).
 
-Esempio:
+Esempio (dalla root del repository):
 
 ```powershell
-cd app
 python -m http.server 8000
 ```
 
-Poi aprire `http://localhost:8000`.
+Poi aprire `http://localhost:8000/app/`.
 
 Test leggeri disponibili:
 
 ```powershell
 node tests/run-tests.js
+```
+
+E possibile eseguire anche una o piu suite specifiche filtrando per nome, per esempio:
+
+```powershell
+node tests/run-tests.js store-query
 ```
 
 Il runner copre i moduli principali estratti durante il refactor: storage, parser, filtri, statistiche, query/cache, refresh, controller UI, modale, impostazioni, conferme, tema, toast, stack UI/history e wiring applicativo.
@@ -122,5 +134,13 @@ Durante il refactor, il deploy previsto separa stabile e sviluppo:
 - `/dev/`: versione di sviluppo dal branch aggregatore `dev`, con storage locale separato.
 
 I branch di fase, per esempio `privacy`, restano dedicati al lavoro corrente. Quando una modifica va provata su Android, viene portata su `dev`; quando una versione testata e pronta per l'uso quotidiano, puo essere promossa con un merge intenzionale verso `main`. Il workflow GitHub Pages parte da `main` e pubblica sia la stabile sia la dev.
+
+Per verificare/riallineare il precache offline e tagliare nuove release versionate senza passaggi manuali:
+
+```powershell
+node scripts/sync-precache.js --check
+node scripts/sync-precache.js --bump-cache
+node scripts/cut-release.js vYYYY.MM.DD --notes "Descrizione release" --dry-run
+```
 
 Prima di modificare la logica dei dati, leggere `docs/CURRENT_STATE.md` e `docs/DEVELOPMENT_GUIDE.md`.

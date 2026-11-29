@@ -2,7 +2,10 @@
    EXPENSE SUBMIT CONTROLLER - submit input rapido
    ============================================ */
 
-const ExpenseSubmitController = (() => {
+import { ExpenseActions } from '../domain/expense-actions.js';
+import { AppUI } from '../ui/ui-utils.js';
+
+export const ExpenseSubmitController = (() => {
     function call(fn, ...args) {
         if (typeof fn === 'function') return fn(...args);
         return undefined;
@@ -32,6 +35,10 @@ const ExpenseSubmitController = (() => {
     }
 
     function getCategoryForToast(options, spesa) {
+        if (typeof options.getCategory === 'function') {
+            return options.getCategory(spesa.categoria) || { emoji: '' };
+        }
+
         const ui = getUi(options);
         if (!ui || typeof ui.getCategory !== 'function') return { emoji: '' };
         return ui.getCategory(spesa.categoria, options.categories || []) || { emoji: '' };

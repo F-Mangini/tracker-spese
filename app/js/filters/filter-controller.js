@@ -2,16 +2,35 @@
    FILTER CONTROLLER - wiring pannello filtri
    ============================================ */
 
-const FilterController = (() => {
+import { ExpenseFilters } from '../domain/filters.js';
+import { StatsData } from '../domain/stats.js';
+import { FilterView } from './filter-view.js';
+import { QuickFilterController } from './quick-filter-controller.js';
+import { UIStack } from '../navigation/ui-stack.js';
+import { ModalMobileController } from '../modal/modal-mobile-controller.js';
+
+export const FilterController = (() => {
     const FILTER_LAYOUT_TRANSITION_MS = 200;
-    const QUICK_FILTER_LONG_PRESS_MS = 450;
-    const LONG_PRESS_RELEASE_TOLERANCE_MS = 24;
-    const QUICK_FILTER_STORAGE_SUFFIX = ':quick-filter';
-    let filterLayoutTransitionToken = 0;
-    let timelineScrollBeforeFilterOpen = null;
-    let timelineScrollWithFilterOpen = null;
-    let resetFilterScrollOnNextOpen = false;
-    let activeQuickFilterState = null;
+
+    function createVolatileState() {
+        return {
+            filterLayoutTransitionToken: 0,
+            timelineScrollBeforeFilterOpen: null,
+            timelineScrollWithFilterOpen: null,
+            resetFilterScrollOnNextOpen: false
+        };
+    }
+
+    let volatileState = createVolatileState();
+
+    function getState() {
+        return { ...volatileState };
+    }
+
+    function resetState() {
+        volatileState = createVolatileState();
+        QuickFilterController.resetState();
+    }
 
     function noop() { }
 
@@ -21,6 +40,21 @@ const FilterController = (() => {
 
     function getWindow(options) {
         return options.window || (typeof window !== 'undefined' ? window : null);
+    }
+
+    function isAppleTouchDevice(options = {}) {
+        const win = getWindow(options);
+        const nav = options.navigator ||
+            (win && win.navigator) ||
+            (typeof navigator !== 'undefined' ? navigator : null);
+        if (!nav) return false;
+
+        const ua = String(nav.userAgent || '');
+        const platform = String(nav.platform || '');
+        const maxTouchPoints = Number(nav.maxTouchPoints || 0);
+
+        return /iP(?:hone|ad|od)/i.test(ua) ||
+            (platform === 'MacIntel' && maxTouchPoints > 1);
     }
 
     function getBody(options, doc) {
@@ -36,7 +70,7 @@ const FilterController = (() => {
     }
 
     function beginFilterLayoutTransition(options, main, onComplete = noop) {
-        const token = ++filterLayoutTransitionToken;
+        const token = ++volatileState.filterLayoutTransitionToken;
         const schedule = options.setTimeout ||
             (typeof setTimeout === 'function' ? setTimeout : null);
 
@@ -49,7 +83,7 @@ const FilterController = (() => {
         }
 
         schedule(() => {
-            if (token !== filterLayoutTransitionToken) return;
+            if (token !== volatileState.filterLayoutTransitionToken) return;
             onComplete();
             if (main) main.classList.remove('filter-layout-transition');
         }, FILTER_LAYOUT_TRANSITION_MS);
@@ -62,14 +96,36 @@ const FilterController = (() => {
         if (scrollContainer) scrollContainer.scrollTop = 0;
     }
 
-    function alignMainBelowFilterPanel(main, panel) {
+    function setAppMainTopVar(doc, value) {
+        const rootStyle = doc && doc.documentElement && doc.documentElement.style;
+        if (!rootStyle) return;
+
+        if (!value) {
+            if (typeof rootStyle.removeProperty === 'function') {
+                rootStyle.removeProperty('--app-main-top');
+            } else {
+                rootStyle['--app-main-top'] = '';
+            }
+            return;
+        }
+
+        if (typeof rootStyle.setProperty === 'function') {
+            rootStyle.setProperty('--app-main-top', value);
+        } else {
+            rootStyle['--app-main-top'] = value;
+        }
+    }
+
+    function alignMainBelowFilterPanel(main, panel, doc = null) {
         if (!main || !panel) return;
 
         const panelHeight = Number(panel.offsetHeight) || 0;
-        main.style.marginTop = `calc(var(--header-h) + ${panelHeight}px)`;
+        const nextTop = `calc(var(--header-h) + ${panelHeight}px)`;
+        main.style.marginTop = nextTop;
+        setAppMainTopVar(doc, nextTop);
     }
 
-    function getState(options, getter, prop, fallback) {
+    function readOptionState(options, getter, prop, fallback) {
         if (typeof options[getter] === 'function') return options[getter]();
         if (options.state && Object.prototype.hasOwnProperty.call(options.state, prop)) {
             return options.state[prop];
@@ -91,7 +147,7 @@ const FilterController = (() => {
     }
 
     function getFilterOpen(options) {
-        return !!getState(options, 'getFilterOpen', 'filterOpen', false);
+        return !!readOptionState(options, 'getFilterOpen', 'filterOpen', false);
     }
 
     function setFilterOpen(options, value) {
@@ -99,292 +155,12 @@ const FilterController = (() => {
     }
 
     function getAdvancedFiltersOpen(options) {
-        return !!getState(options, 'getAdvancedFiltersOpen', 'advancedFiltersOpen', false);
-    }
-
-    function normalizeIdList(value) {
-        const items = Array.isArray(value)
-            ? value
-            : (value && typeof value.forEach === 'function' ? Array.from(value) : []);
-
-        return Array.from(new Set(items.map(String).filter(Boolean))).sort();
-    }
-
-    function normalizeQuickFilterSnapshot(options = {}, value = {}) {
-        const source = typeof options.normalizeFilterSnapshot === 'function'
-            ? options.normalizeFilterSnapshot(value)
-            : (value && typeof value === 'object' ? value : {});
-        const rawMax = source.amountMax === Infinity ||
-            source.amountMax === null ||
-            source.amountMax === 'Infinity'
-            ? Infinity
-            : Number(source.amountMax);
-
-        return {
-            query: String(source.query || '').trim(),
-            categories: normalizeIdList(source.categories),
-            excludedCategories: normalizeIdList(source.excludedCategories),
-            methods: normalizeIdList(source.methods),
-            excludedMethods: normalizeIdList(source.excludedMethods),
-            amountMin: Math.max(0, Number(source.amountMin) || 0),
-            amountMax: Number.isFinite(rawMax) && rawMax >= 0 ? rawMax : Infinity,
-            dateFrom: String(source.dateFrom || '').trim(),
-            dateTo: String(source.dateTo || '').trim(),
-            selectedOnly: false,
-            excludedSelectedOnly: false
-        };
-    }
-
-    function serializeQuickFilterSnapshot(options, value) {
-        const snapshot = normalizeQuickFilterSnapshot(options, value);
-
-        return JSON.stringify({
-            ...snapshot,
-            amountMax: snapshot.amountMax === Infinity ? 'Infinity' : snapshot.amountMax
-        });
-    }
-
-    function areQuickFilterSnapshotsEqual(options, left, right) {
-        return serializeQuickFilterSnapshot(options, left) ===
-            serializeQuickFilterSnapshot(options, right);
-    }
-
-    function getQuickFilterStorageKey(options = {}) {
-        const baseKey = options.storage && options.storage.KEY
-            ? options.storage.KEY
-            : 'spesa-tracker-data';
-
-        return `${baseKey}${QUICK_FILTER_STORAGE_SUFFIX}`;
-    }
-
-    function getQuickFilterStorage(options = {}) {
-        if (options.localStorage) return options.localStorage;
-
-        const win = getWindow(options);
-        try {
-            return win && win.localStorage ? win.localStorage : null;
-        } catch (_) {
-            return null;
-        }
-    }
-
-    function readQuickFilter(options = {}) {
-        const storageLike = getQuickFilterStorage(options);
-        if (!storageLike || typeof storageLike.getItem !== 'function') return null;
-
-        try {
-            const raw = storageLike.getItem(getQuickFilterStorageKey(options));
-            if (!raw) return null;
-            return normalizeQuickFilterSnapshot(options, JSON.parse(raw));
-        } catch (_) {
-            return null;
-        }
-    }
-
-    function saveQuickFilter(options = {}, snapshot) {
-        const storageLike = getQuickFilterStorage(options);
-        if (!storageLike || typeof storageLike.setItem !== 'function') return false;
-
-        try {
-            storageLike.setItem(
-                getQuickFilterStorageKey(options),
-                serializeQuickFilterSnapshot(options, snapshot)
-            );
-            return true;
-        } catch (_) {
-            return false;
-        }
-    }
-
-    function createCurrentQuickFilterSnapshot(options = {}) {
-        const current = typeof options.createFilterSnapshot === 'function'
-            ? options.createFilterSnapshot()
-            : options.filters;
-
-        return normalizeQuickFilterSnapshot(options, current);
-    }
-
-    function applyQuickFilterSnapshot(options = {}, snapshot) {
-        const normalized = normalizeQuickFilterSnapshot(options, snapshot);
-        if (typeof options.applyFilterSnapshot === 'function') {
-            options.applyFilterSnapshot(normalized, []);
-        }
-        return normalized;
-    }
-
-    function observeQuickFilterChange(options = {}, state = activeQuickFilterState) {
-        if (!state) return;
-
-        const current = createCurrentQuickFilterSnapshot(options);
-        const previous = state.lastObservedSnapshot
-            ? normalizeQuickFilterSnapshot(options, state.lastObservedSnapshot)
-            : null;
-        const saved = state.savedSnapshot
-            ? normalizeQuickFilterSnapshot(options, state.savedSnapshot)
-            : null;
-
-        if (saved && previous &&
-            areQuickFilterSnapshotsEqual(options, current, saved) &&
-            !areQuickFilterSnapshotsEqual(options, previous, saved)) {
-            state.restoreSnapshot = previous;
-        }
-
-        state.lastObservedSnapshot = current;
+        return !!readOptionState(options, 'getAdvancedFiltersOpen', 'advancedFiltersOpen', false);
     }
 
     function notifyFilterChange(options = {}) {
-        observeQuickFilterChange(options);
+        QuickFilterController.observeChange(options);
         (options.onFilterChange || noop)();
-    }
-
-    function handleQuickFilterLongPress(options = {}, state = {}) {
-        const fullyOpen = getFilterOpen(options) && getAdvancedFiltersOpen(options);
-
-        if (fullyOpen) {
-            const saved = createCurrentQuickFilterSnapshot(options);
-            state.savedSnapshot = saved;
-            state.restoreSnapshot = null;
-            state.lastObservedSnapshot = saved;
-            saveQuickFilter(options, saved);
-            (options.showToast || noop)('Filtro rapido salvato', 'success');
-            return 'saved';
-        }
-
-        const saved = state.savedSnapshot || readQuickFilter(options);
-        if (!saved) {
-            (options.showToast || noop)('Nessun filtro rapido salvato', 'info');
-            return 'missing';
-        }
-
-        state.savedSnapshot = normalizeQuickFilterSnapshot(options, saved);
-        const current = createCurrentQuickFilterSnapshot(options);
-
-        if (areQuickFilterSnapshotsEqual(options, current, state.savedSnapshot) &&
-            state.restoreSnapshot) {
-            const restore = state.restoreSnapshot;
-            state.restoreSnapshot = null;
-            state.lastObservedSnapshot = applyQuickFilterSnapshot(options, restore);
-            (options.showToast || noop)('Filtri precedenti ripristinati', 'info');
-            return 'restored';
-        }
-
-        if (!areQuickFilterSnapshotsEqual(options, current, state.savedSnapshot)) {
-            state.restoreSnapshot = current;
-        }
-        state.lastObservedSnapshot = applyQuickFilterSnapshot(options, state.savedSnapshot);
-        (options.showToast || noop)('Filtro rapido attivato', 'info');
-        return 'activated';
-    }
-
-    function bindLongPressGesture(element, options = {}, onLongPress = noop, duration = QUICK_FILTER_LONG_PRESS_MS) {
-        if (!element || typeof element.addEventListener !== 'function') return null;
-        const schedule = options.setTimeout ||
-            (typeof setTimeout === 'function' ? setTimeout : null);
-        const cancel = options.clearTimeout ||
-            (typeof clearTimeout === 'function' ? clearTimeout : null);
-        const durationMs = Number(duration) || QUICK_FILTER_LONG_PRESS_MS;
-        let timerId = null;
-        let startPoint = null;
-        let startedAt = null;
-        let longPressFired = false;
-        let suppressNextClick = false;
-
-        const getEventTime = event => {
-            const eventTime = Number(event && event.timeStamp);
-            return Number.isFinite(eventTime) && eventTime > 0
-                ? eventTime
-                : Date.now();
-        };
-
-        const fireLongPress = () => {
-            if (longPressFired) return;
-            longPressFired = true;
-            suppressNextClick = true;
-            onLongPress();
-        };
-
-        const cancelTimer = () => {
-            if (cancel && timerId !== null) cancel(timerId);
-            timerId = null;
-        };
-
-        const finishPress = event => {
-            if (!longPressFired && timerId !== null && startedAt !== null) {
-                const elapsed = getEventTime(event) - startedAt;
-                if (elapsed >= durationMs - LONG_PRESS_RELEASE_TOLERANCE_MS) {
-                    fireLongPress();
-                }
-            }
-
-            cancelTimer();
-            startedAt = null;
-            startPoint = null;
-        };
-
-        element.addEventListener('pointerdown', event => {
-            if (event && event.button && event.button !== 0) return;
-
-            cancelTimer();
-            suppressNextClick = false;
-            longPressFired = false;
-            startedAt = getEventTime(event);
-            startPoint = event
-                ? { x: Number(event.clientX || 0), y: Number(event.clientY || 0) }
-                : null;
-            if (!schedule) return;
-
-            timerId = schedule(() => {
-                timerId = null;
-                fireLongPress();
-            }, durationMs);
-        });
-
-        element.addEventListener('pointermove', event => {
-            if (!startPoint || !event || timerId === null) return;
-            const dx = Math.abs(Number(event.clientX || 0) - startPoint.x);
-            const dy = Math.abs(Number(event.clientY || 0) - startPoint.y);
-            if (dx > 8 || dy > 8) {
-                cancelTimer();
-                startedAt = null;
-                startPoint = null;
-            }
-        });
-
-        element.addEventListener('pointerup', finishPress);
-        element.addEventListener('pointercancel', finishPress);
-        element.addEventListener('pointerleave', () => {
-            cancelTimer();
-            startedAt = null;
-            startPoint = null;
-        });
-
-        element.addEventListener('contextmenu', event => {
-            if (event && typeof event.preventDefault === 'function') event.preventDefault();
-        });
-
-        return {
-            consumeClick() {
-                if (!suppressNextClick) return false;
-                suppressNextClick = false;
-                return true;
-            }
-        };
-    }
-
-    function bindQuickFilterLongPress(button, options = {}, state = {}) {
-        activeQuickFilterState = state;
-        return bindLongPressGesture(
-            button,
-            options,
-            () => handleQuickFilterLongPress(options, state),
-            options.quickFilterLongPressMs || QUICK_FILTER_LONG_PRESS_MS
-        );
-    }
-
-    function forgetQuickFilterRestore(state = activeQuickFilterState) {
-        if (!state) return;
-        state.restoreSnapshot = null;
-        state.lastObservedSnapshot = null;
     }
 
     function setAdvancedFiltersOpen(options, value) {
@@ -392,7 +168,7 @@ const FilterController = (() => {
     }
 
     function getFilterSearchActive(options) {
-        return !!getState(options, 'getFilterSearchActive', 'filterSearchActive', false);
+        return !!readOptionState(options, 'getFilterSearchActive', 'filterSearchActive', false);
     }
 
     function setFilterSearchActive(options, value) {
@@ -507,7 +283,7 @@ const FilterController = (() => {
     }
 
     function getLastSliderInput(options) {
-        return getState(options, 'getLastSliderInput', 'lastSliderInput', 'max');
+        return readOptionState(options, 'getLastSliderInput', 'lastSliderInput', 'max');
     }
 
     function setLastSliderInput(options, value) {
@@ -515,7 +291,7 @@ const FilterController = (() => {
     }
 
     function getSliderMaxValue(options) {
-        return Number(getState(options, 'getSliderMaxValue', 'sliderMax', 100)) || 100;
+        return Number(readOptionState(options, 'getSliderMaxValue', 'sliderMax', 100)) || 100;
     }
 
     function setSliderMaxValue(options, value) {
@@ -692,12 +468,8 @@ const FilterController = (() => {
         const dateTo = doc.getElementById('filter-date-to');
         const advToggle = doc.getElementById('btn-advanced-toggle');
         const selectedOnlyChip = doc.getElementById('filter-selected-only');
-        const quickFilterState = {
-            savedSnapshot: readQuickFilter(options),
-            restoreSnapshot: null,
-            lastObservedSnapshot: createCurrentQuickFilterSnapshot(options)
-        };
-        const quickFilterBinding = bindQuickFilterLongPress(
+        const quickFilterState = QuickFilterController.createState(options);
+        const quickFilterBinding = QuickFilterController.bindQuickFilterLongPress(
             toggleBtn,
             options,
             quickFilterState
@@ -763,19 +535,40 @@ const FilterController = (() => {
         buildChips(options, 'filter-methods', options.methods || [], options.filters.methods);
         initSlider(options);
 
+        const isAppleTouch = isAppleTouchDevice(options);
+
         [dateFrom, dateTo].forEach(el => {
             if (!el) return;
+
+            const applyDateValue = () => {
+                const nextValue = el.value || '';
+                const field = el === dateFrom ? 'dateFrom' : 'dateTo';
+                if (options.filters[field] === nextValue) return;
+                options.filters[field] = nextValue;
+                notifyFilterChange(options);
+            };
 
             el.addEventListener('click', () => {
                 el.classList.remove('date-picked');
             });
 
+            el.addEventListener('focus', () => {
+                el.classList.remove('date-picked');
+            });
+
             el.addEventListener('change', () => {
-                el.classList.add('date-picked');
-                if (el === dateFrom) options.filters.dateFrom = el.value;
-                else options.filters.dateTo = el.value;
-                notifyFilterChange(options);
-                try { el.blur(); } catch (_) { }
+                if (!isAppleTouch) {
+                    el.classList.add('date-picked');
+                }
+                applyDateValue();
+                if (!isAppleTouch) {
+                    try { el.blur(); } catch (_) { }
+                }
+            });
+
+            el.addEventListener('blur', () => {
+                applyDateValue();
+                el.classList.toggle('date-picked', !!el.value);
             });
         });
 
@@ -786,7 +579,7 @@ const FilterController = (() => {
                 syncSelectionFilterUI(options);
                 notifyFilterChange(options);
             };
-            const selectedLongPressBinding = bindLongPressGesture(
+            const selectedLongPressBinding = QuickFilterController.bindLongPressGesture(
                 selectedOnlyChip,
                 options,
                 () => {
@@ -799,7 +592,7 @@ const FilterController = (() => {
                     }
                     syncSelectedOnlyChange();
                 },
-                options.filterChipLongPressMs || QUICK_FILTER_LONG_PRESS_MS
+                options.filterChipLongPressMs || QuickFilterController.QUICK_FILTER_LONG_PRESS_MS
             );
 
             selectedOnlyChip.addEventListener('click', event => {
@@ -824,14 +617,11 @@ const FilterController = (() => {
 
         const panel = doc.getElementById('filter-panel');
         if (panel) {
-            panel.addEventListener('touchmove', e => {
-                const target = e.target;
-                const isInsideScroll = target &&
-                    typeof target.closest === 'function' &&
-                    target.closest('.filter-panel-scroll');
-
-                if (!isInsideScroll) e.preventDefault();
-            }, { passive: false });
+            ModalMobileController.bindVerticalTouchLock(panel, {
+                scrollSelector: '.filter-panel-scroll',
+                bypassSelector: 'input[type="range"], textarea',
+                nativeFieldSelector: 'input, textarea, select'
+            });
         }
     }
 
@@ -858,7 +648,7 @@ const FilterController = (() => {
         defer(options, () => {
             const panel = doc.getElementById('filter-panel');
             const main = doc.getElementById('app-main');
-            alignMainBelowFilterPanel(main, panel);
+            alignMainBelowFilterPanel(main, panel, doc);
 
             const scrollContainer = panel ? panel.querySelector('.filter-panel-scroll') : null;
             if (scrollContainer && typeof scrollContainer.scrollTo === 'function') {
@@ -887,7 +677,7 @@ const FilterController = (() => {
             if (!panel || panel.classList.contains('hidden')) return;
 
             const main = doc.getElementById('app-main');
-            alignMainBelowFilterPanel(main, panel);
+            alignMainBelowFilterPanel(main, panel, doc);
             const scrollContainer = panel.querySelector('.filter-panel-scroll');
             if (scrollContainer) scrollContainer.scrollTop = 0;
             updateAppMainPadding(options);
@@ -908,7 +698,7 @@ const FilterController = (() => {
 
         container.querySelectorAll('.filter-chip').forEach(chip => {
             const getSets = () => getChoiceChipSets(options, containerId, targetSet);
-            const longPressBinding = bindLongPressGesture(
+            const longPressBinding = QuickFilterController.bindLongPressGesture(
                 chip,
                 options,
                 () => {
@@ -925,7 +715,7 @@ const FilterController = (() => {
                     syncChoiceChip(chip, includedSet, excludedSet);
                     notifyFilterChange(options);
                 },
-                options.filterChipLongPressMs || QUICK_FILTER_LONG_PRESS_MS
+                options.filterChipLongPressMs || QuickFilterController.QUICK_FILTER_LONG_PRESS_MS
             );
 
             chip.addEventListener('click', event => {
@@ -1162,18 +952,18 @@ const FilterController = (() => {
         const advanced = doc.getElementById('advanced-filters');
         const advancedBtn = doc.getElementById('btn-advanced-toggle');
         const main = doc.getElementById('app-main');
-        const shouldResetFilterScroll = resetFilterScrollOnNextOpen;
+        const shouldResetFilterScroll = volatileState.resetFilterScrollOnNextOpen;
 
-        resetFilterScrollOnNextOpen = false;
+        volatileState.resetFilterScrollOnNextOpen = false;
 
-        timelineScrollBeforeFilterOpen = main && getCurrentPage(options) === 'timeline'
+        volatileState.timelineScrollBeforeFilterOpen = main && getCurrentPage(options) === 'timeline'
             ? Number(main.scrollTop) || 0
             : null;
-        timelineScrollWithFilterOpen = null;
+        volatileState.timelineScrollWithFilterOpen = null;
         const restoreTimelineScroll = createTimelineScrollRestorer(
             options,
             main,
-            timelineScrollBeforeFilterOpen
+            volatileState.timelineScrollBeforeFilterOpen
         );
         if (panel) {
             panel.classList.remove('filter-panel-closing');
@@ -1187,8 +977,8 @@ const FilterController = (() => {
         beginFilterLayoutTransition(options, main, () => {
             restoreTimelineScroll();
             if (shouldResetFilterScroll) resetFilterPanelScroll(panel);
-            if (timelineScrollBeforeFilterOpen !== null && main) {
-                timelineScrollWithFilterOpen = Number(main.scrollTop) || 0;
+            if (volatileState.timelineScrollBeforeFilterOpen !== null && main) {
+                volatileState.timelineScrollWithFilterOpen = Number(main.scrollTop) || 0;
             }
         });
 
@@ -1200,7 +990,7 @@ const FilterController = (() => {
         const pageTimeline = doc.getElementById('page-timeline');
         if (pageTimeline) pageTimeline.classList.add('filter-open');
 
-        alignMainBelowFilterPanel(main, panel);
+        alignMainBelowFilterPanel(main, panel, doc);
         updateAppMainPadding(options);
         restoreTimelineScroll();
         if (shouldResetFilterScroll) {
@@ -1218,7 +1008,7 @@ const FilterController = (() => {
             !!(options.shouldCleanupReleasedFilterSearchHistory &&
                 options.shouldCleanupReleasedFilterSearchHistory());
 
-        if (hadAdvancedFilters) resetFilterScrollOnNextOpen = true;
+        if (hadAdvancedFilters) volatileState.resetFilterScrollOnNextOpen = true;
 
         setFilterOpen(options, false);
         setAdvancedFiltersOpen(options, false);
@@ -1232,11 +1022,11 @@ const FilterController = (() => {
             ? Number(main.scrollTop) || 0
             : null;
         const filterDidNotScrollTimeline = currentTimelineScroll !== null &&
-            timelineScrollBeforeFilterOpen !== null &&
-            (timelineScrollWithFilterOpen === null ||
-                Math.abs(currentTimelineScroll - timelineScrollWithFilterOpen) <= 1);
+            volatileState.timelineScrollBeforeFilterOpen !== null &&
+            (volatileState.timelineScrollWithFilterOpen === null ||
+                Math.abs(currentTimelineScroll - volatileState.timelineScrollWithFilterOpen) <= 1);
         const closeScrollTarget = filterDidNotScrollTimeline
-            ? timelineScrollBeforeFilterOpen
+            ? volatileState.timelineScrollBeforeFilterOpen
             : currentTimelineScroll;
         const restoreTimelineScroll = createTimelineScrollRestorer(options, main, closeScrollTarget);
 
@@ -1260,8 +1050,8 @@ const FilterController = (() => {
             }
             if (advanced) advanced.classList.add('hidden');
             restoreTimelineScroll();
-            timelineScrollBeforeFilterOpen = null;
-            timelineScrollWithFilterOpen = null;
+            volatileState.timelineScrollBeforeFilterOpen = null;
+            volatileState.timelineScrollWithFilterOpen = null;
         });
 
         // Disattiva lo scroll anchoring prima di qualsiasi variazione geometrica:
@@ -1269,6 +1059,7 @@ const FilterController = (() => {
         setTimelineSummaryHidden(options, doc, summary, false);
         if (pageTimeline) pageTimeline.classList.remove('filter-open');
         if (main) main.style.marginTop = '';
+        setAppMainTopVar(doc, '');
         restoreTimelineScroll();
 
         const steps = (hadAdvancedFilters ? 2 : 1) +
@@ -1345,7 +1136,7 @@ const FilterController = (() => {
     function resetFilters(options = {}, config = {}) {
         const filters = options.filters;
 
-        forgetQuickFilterRestore(config.quickFilterState || activeQuickFilterState);
+        QuickFilterController.forgetRestore(config.quickFilterState);
 
         filters.query = '';
         if (filters.categories && typeof filters.categories.clear === 'function') filters.categories.clear();
@@ -1369,6 +1160,8 @@ const FilterController = (() => {
 
     return {
         init,
+        getState,
+        resetState,
         toggleAdvancedFilters,
         openAdvancedFilters,
         closeAdvancedFilters,
@@ -1383,15 +1176,15 @@ const FilterController = (() => {
         updateFilterBadge,
         resetFilters,
         releaseFilterSearchInteraction,
-        normalizeQuickFilterSnapshot,
-        areQuickFilterSnapshotsEqual,
-        getQuickFilterStorageKey,
-        readQuickFilter,
-        saveQuickFilter,
-        observeQuickFilterChange,
-        handleQuickFilterLongPress,
-        bindQuickFilterLongPress,
-        bindLongPressGesture,
-        forgetQuickFilterRestore
+        normalizeQuickFilterSnapshot: QuickFilterController.normalizeQuickFilterSnapshot,
+        areQuickFilterSnapshotsEqual: QuickFilterController.areQuickFilterSnapshotsEqual,
+        getQuickFilterStorageKey: QuickFilterController.getQuickFilterStorageKey,
+        readQuickFilter: QuickFilterController.readQuickFilter,
+        saveQuickFilter: QuickFilterController.saveQuickFilter,
+        observeQuickFilterChange: QuickFilterController.observeQuickFilterChange,
+        handleQuickFilterLongPress: QuickFilterController.handleQuickFilterLongPress,
+        bindQuickFilterLongPress: QuickFilterController.bindQuickFilterLongPress,
+        bindLongPressGesture: QuickFilterController.bindLongPressGesture,
+        forgetQuickFilterRestore: QuickFilterController.forgetQuickFilterRestore
     };
 })();

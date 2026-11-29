@@ -2,7 +2,45 @@
    APP WIRING - option factory per controller
    ============================================ */
 
-const AppWiring = (() => {
+import { Catalog, CATEGORIES, PAYMENT_METHODS } from '../domain/categories.js';
+import { Storage } from '../data/storage.js';
+import { ExpenseStore } from '../data/expense-store.js';
+import { Parser } from '../domain/parser.js';
+import { ExpenseActions } from '../domain/expense-actions.js';
+import { ExpenseSubmitController } from '../input/expense-submit-controller.js';
+import { ExpenseInputController } from '../input/expense-input-controller.js';
+import { InputBarController } from '../input/input-bar-controller.js';
+import { ExpenseFilters } from '../domain/filters.js';
+import { StatsData } from '../domain/stats.js';
+import { ExpenseQuery } from '../domain/expense-query.js';
+import { AppRefresh } from './app-refresh.js';
+import { AppWiringModal } from './app-wiring-modal.js';
+import { AppUI } from '../ui/ui-utils.js';
+import { DownloadController } from '../ui/download-controller.js';
+import { FilterView } from '../filters/filter-view.js';
+import { FilterController } from '../filters/filter-controller.js';
+import { TimelineController } from '../timeline/timeline-controller.js';
+import { TimelineSelectionController } from '../timeline/timeline-selection-controller.js';
+import { NavigationController } from '../navigation/navigation-controller.js';
+import { StatsCharts } from '../stats/stats-charts.js';
+import { StatsController } from '../stats/stats-controller.js';
+import { ModalView } from '../modal/modal-view.js';
+import { ModalFormController } from '../modal/modal-form-controller.js';
+import { ModalMobileController } from '../modal/modal-mobile-controller.js';
+import { ModalInteractions } from '../modal/modal-interactions.js';
+import { ModalController } from '../modal/modal-controller.js';
+import { SettingsActions } from '../settings/settings-actions.js';
+import { SettingsController } from '../settings/settings-controller.js';
+import { UIStack } from '../navigation/ui-stack.js';
+import { HistoryController } from '../navigation/history-controller.js';
+import { UIStackEffects } from '../navigation/ui-stack-effects.js';
+import { UIStackController } from '../navigation/ui-stack-controller.js';
+import { ConfirmDialog } from '../ui/confirm-dialog.js';
+import { ConfirmController } from '../ui/confirm-controller.js';
+import { ThemeController } from '../ui/theme-controller.js';
+import { ToastController } from '../ui/toast-controller.js';
+
+export const AppWiring = (() => {
     function noop() { }
 
     function getGlobal(name, fallback = null) {
@@ -15,61 +53,69 @@ const AppWiring = (() => {
         return fallback;
     }
 
-    function getBoundGlobalFunction(name, fallback) {
+    function getBoundGlobalFunction(name, fallback, preferredWindow = null) {
+        if (preferredWindow) {
+            return typeof preferredWindow[name] === 'function'
+                ? (...args) => preferredWindow[name](...args)
+                : fallback;
+        }
+
         const activeWindow = getGlobal('window');
         if (activeWindow && typeof activeWindow[name] === 'function') {
             return (...args) => activeWindow[name](...args);
         }
 
-        const fn = getGlobal(name);
-        if (typeof fn === 'function') {
-            return (...args) => fn(...args);
-        }
-
         return fallback;
     }
 
-    function getDefaults() {
+    function getDefaults(overrides = {}) {
+        const hasOverride = key => Object.prototype.hasOwnProperty.call(overrides, key);
+        const activeWindow = hasOverride('window') ? overrides.window : getGlobal('window');
+        const activeDocument = hasOverride('document') ? overrides.document : getGlobal('document');
+        const activeHistory = hasOverride('history') ? overrides.history : getGlobal('history');
+
         return {
-            document: getGlobal('document'),
-            window: getGlobal('window'),
-            history: getGlobal('history'),
-            Storage: typeof Storage === 'undefined' ? null : Storage,
-            ExpenseStore: typeof ExpenseStore === 'undefined' ? null : ExpenseStore,
-            Parser: typeof Parser === 'undefined' ? null : Parser,
-            ExpenseActions: typeof ExpenseActions === 'undefined' ? null : ExpenseActions,
-            ExpenseSubmitController: typeof ExpenseSubmitController === 'undefined' ? null : ExpenseSubmitController,
-            ExpenseInputController: typeof ExpenseInputController === 'undefined' ? null : ExpenseInputController,
-            InputBarController: typeof InputBarController === 'undefined' ? null : InputBarController,
-            ExpenseFilters: typeof ExpenseFilters === 'undefined' ? null : ExpenseFilters,
-            StatsData: typeof StatsData === 'undefined' ? null : StatsData,
-            ExpenseQuery: typeof ExpenseQuery === 'undefined' ? null : ExpenseQuery,
-            AppRefresh: typeof AppRefresh === 'undefined' ? null : AppRefresh,
-            AppUI: typeof AppUI === 'undefined' ? null : AppUI,
-            DownloadController: typeof DownloadController === 'undefined' ? null : DownloadController,
-            FilterView: typeof FilterView === 'undefined' ? null : FilterView,
-            FilterController: typeof FilterController === 'undefined' ? null : FilterController,
-            TimelineController: typeof TimelineController === 'undefined' ? null : TimelineController,
-            TimelineSelectionController: typeof TimelineSelectionController === 'undefined' ? null : TimelineSelectionController,
-            NavigationController: typeof NavigationController === 'undefined' ? null : NavigationController,
-            StatsController: typeof StatsController === 'undefined' ? null : StatsController,
-            ModalView: typeof ModalView === 'undefined' ? null : ModalView,
-            ModalFormController: typeof ModalFormController === 'undefined' ? null : ModalFormController,
-            ModalMobileController: typeof ModalMobileController === 'undefined' ? null : ModalMobileController,
-            ModalInteractions: typeof ModalInteractions === 'undefined' ? null : ModalInteractions,
-            ModalController: typeof ModalController === 'undefined' ? null : ModalController,
-            SettingsActions: typeof SettingsActions === 'undefined' ? null : SettingsActions,
-            SettingsController: typeof SettingsController === 'undefined' ? null : SettingsController,
-            UIStack: typeof UIStack === 'undefined' ? null : UIStack,
-            HistoryController: typeof HistoryController === 'undefined' ? null : HistoryController,
-            UIStackEffects: typeof UIStackEffects === 'undefined' ? null : UIStackEffects,
-            UIStackController: typeof UIStackController === 'undefined' ? null : UIStackController,
-            ConfirmDialog: typeof ConfirmDialog === 'undefined' ? null : ConfirmDialog,
-            ConfirmController: typeof ConfirmController === 'undefined' ? null : ConfirmController,
-            ThemeController: typeof ThemeController === 'undefined' ? null : ThemeController,
-            ToastController: typeof ToastController === 'undefined' ? null : ToastController,
-            CATEGORIES: typeof CATEGORIES === 'undefined' ? [] : CATEGORIES,
-            PAYMENT_METHODS: typeof PAYMENT_METHODS === 'undefined' ? [] : PAYMENT_METHODS,
+            document: activeDocument,
+            window: activeWindow,
+            history: activeHistory,
+            Storage,
+            ExpenseStore,
+            Parser,
+            ExpenseActions,
+            ExpenseSubmitController,
+            ExpenseInputController,
+            InputBarController,
+            ExpenseFilters,
+            StatsData,
+            ExpenseQuery,
+            AppRefresh,
+            AppUI,
+            DownloadController,
+            FilterView,
+            FilterController,
+            TimelineController,
+            TimelineSelectionController,
+            NavigationController,
+            StatsCharts,
+            StatsController,
+            ModalView,
+            ModalFormController,
+            ModalMobileController,
+            ModalInteractions,
+            ModalController,
+            SettingsActions,
+            SettingsController,
+            UIStack,
+            HistoryController,
+            UIStackEffects,
+            UIStackController,
+            ConfirmDialog,
+            ConfirmController,
+            ThemeController,
+            ToastController,
+            Catalog,
+            CATEGORIES,
+            PAYMENT_METHODS,
             ChartClass: typeof Chart === 'undefined' ? null : Chart,
             FileReaderClass: typeof FileReader === 'undefined' ? null : FileReader,
             URL: typeof URL === 'undefined' ? null : URL,
@@ -77,23 +123,64 @@ const AppWiring = (() => {
             requestAnimationFrame: getBoundGlobalFunction('requestAnimationFrame', callback => {
                 callback();
                 return null;
-            }),
-            cancelAnimationFrame: getBoundGlobalFunction('cancelAnimationFrame', noop),
+            }, activeWindow),
+            cancelAnimationFrame: getBoundGlobalFunction('cancelAnimationFrame', noop, activeWindow),
             setTimeout: getBoundGlobalFunction('setTimeout', callback => {
                 callback();
                 return null;
-            }),
-            clearTimeout: getBoundGlobalFunction('clearTimeout', noop),
-            setInterval: getBoundGlobalFunction('setInterval', noop),
-            clearInterval: getBoundGlobalFunction('clearInterval', noop)
+            }, activeWindow),
+            clearTimeout: getBoundGlobalFunction('clearTimeout', noop, activeWindow),
+            setInterval: getBoundGlobalFunction('setInterval', noop, activeWindow),
+            clearInterval: getBoundGlobalFunction('clearInterval', noop, activeWindow)
         };
     }
 
     function create(app, overrides = {}) {
         const deps = {
-            ...getDefaults(),
+            ...getDefaults(overrides),
             ...overrides
         };
+
+        const hasCategoriesOverride = Object.prototype.hasOwnProperty.call(overrides, 'CATEGORIES');
+        const hasMethodsOverride = Object.prototype.hasOwnProperty.call(overrides, 'PAYMENT_METHODS');
+
+        function getCategories() {
+            if (!hasCategoriesOverride && deps.Catalog && typeof deps.Catalog.getCategories === 'function') {
+                return deps.Catalog.getCategories();
+            }
+            return deps.CATEGORIES;
+        }
+
+        function getPaymentMethods() {
+            if (!hasMethodsOverride && deps.Catalog && typeof deps.Catalog.getPaymentMethods === 'function') {
+                return deps.Catalog.getPaymentMethods();
+            }
+            return deps.PAYMENT_METHODS;
+        }
+
+        function getCategory(id) {
+            if (!hasCategoriesOverride && deps.Catalog && typeof deps.Catalog.getCategory === 'function') {
+                return deps.Catalog.getCategory(id);
+            }
+            return deps.AppUI.getCategory(id, getCategories());
+        }
+
+        function getMethod(id) {
+            if (!hasMethodsOverride && deps.Catalog && typeof deps.Catalog.getMethod === 'function') {
+                return deps.Catalog.getMethod(id);
+            }
+            return deps.AppUI.getMethod(id, getPaymentMethods());
+        }
+
+        function getCategoryColor(id) {
+            if (deps.Catalog && typeof deps.Catalog.getCategoryColor === 'function') {
+                return deps.Catalog.getCategoryColor(id);
+            }
+            if (deps.StatsCharts && typeof deps.StatsCharts.getCategoryColor === 'function') {
+                return deps.StatsCharts.getCategoryColor(id);
+            }
+            return undefined;
+        }
 
         const modalWiring = AppWiringModal.create({
             app,
@@ -103,7 +190,9 @@ const AppWiring = (() => {
                 consumeUiState,
                 runHistoryAction,
                 confirmOptions,
-                releaseFilterSearchBeforeModal
+                releaseFilterSearchBeforeModal,
+                getCategories,
+                getPaymentMethods
             }
         });
 
@@ -425,10 +514,11 @@ const AppWiring = (() => {
         function filterOptions() {
             return {
                 document: deps.document,
+                window: deps.window,
                 body: deps.document.body,
                 filters: app.filters,
-                categories: deps.CATEGORIES,
-                methods: deps.PAYMENT_METHODS,
+                categories: getCategories(),
+                methods: getPaymentMethods(),
                 getSpese: () => deps.ExpenseStore.getSpese(),
                 getSliderMax: spese => deps.FilterView.getSliderMax(spese),
                 renderChips: items => deps.FilterView.renderChips(items),
@@ -531,7 +621,13 @@ const AppWiring = (() => {
                 startInputBarWatch: () => deps.InputBarController.startWatch(inputBarOptions()),
                 stopInputBarWatch: () => deps.InputBarController.stopWatch(inputBarOptions()),
                 scheduleInputBarPositionUpdate: force => deps.InputBarController.schedulePositionUpdate(inputBarOptions(), force),
-                updateAppMainPadding: () => deps.InputBarController.updateAppMainPadding(inputBarOptions())
+                updateAppMainPadding: () => deps.InputBarController.updateAppMainPadding(inputBarOptions()),
+                initDevDiagnostics: () => {
+                    if (deps.InputBarController && typeof deps.InputBarController.initDevDiagnostics === 'function') {
+                        return deps.InputBarController.initDevDiagnostics(inputBarOptions());
+                    }
+                    return null;
+                }
             };
         }
 
@@ -541,7 +637,8 @@ const AppWiring = (() => {
                 actions: deps.ExpenseActions,
                 parser: deps.Parser,
                 storage: deps.Storage,
-                categories: deps.CATEGORIES,
+                categories: getCategories(),
+                getCategory,
                 ui: deps.AppUI,
                 setNewCardId: id => { app.newCardId = id; },
                 refreshAfterAdd: () => app.refreshExpenseViews({ updateFilterSlider: true }),
@@ -562,8 +659,9 @@ const AppWiring = (() => {
                 }),
                 getQuickTotals: spese => deps.StatsData.getQuickTotals(spese),
                 groupByDay: spese => deps.StatsData.groupByDay(spese),
-                getCategory: id => deps.AppUI.getCategory(id, deps.CATEGORIES),
-                getMethod: id => deps.AppUI.getMethod(id, deps.PAYMENT_METHODS),
+                getCategory,
+                getMethod,
+                getCategoryColor,
                 formatDayLabel: date => deps.AppUI.formatDayLabel(date),
                 clearNewCardId: () => { app.newCardId = null; },
                 openEditModal: id => deps.ModalController.open(modalWiring.modalOptions(), id),
@@ -781,7 +879,8 @@ const AppWiring = (() => {
                     bar: app.chartBar
                 },
                 ChartClass: deps.ChartClass,
-                getCategory: id => deps.AppUI.getCategory(id, deps.CATEGORIES),
+                getCategory,
+                getCategoryColor,
                 applyNonDateFilters: spese => deps.ExpenseFilters.applyNonDate(spese, app.filters, {
                     selectedIds: getTimelineSelectedIdsForFilters(),
                     selectedOnlyIds: getSelectedOnlyIdsForFilters()

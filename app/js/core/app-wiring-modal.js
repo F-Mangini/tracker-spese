@@ -2,7 +2,7 @@
    APP WIRING MODAL - option factory modale/mobile
    ============================================ */
 
-const AppWiringModal = (() => {
+export const AppWiringModal = (() => {
     function create({ app, deps, core }) {
         function modalMobileOptions() {
             return {
@@ -20,6 +20,9 @@ const AppWiringModal = (() => {
                 setInteractionActive: value => { app._modalInteractionActive = value; },
                 pushUiState: core.pushUiState,
                 consumeUiState: () => core.consumeUiState(),
+                closeDropdown: dropdown => (deps.ModalInteractions && typeof deps.ModalInteractions.closeDropdown === 'function'
+                    ? deps.ModalInteractions.closeDropdown(dropdown)
+                    : undefined),
                 clearSelection: () => deps.ModalMobileController.clearSelection(modalMobileOptions()),
                 setTimeout: (callback, delay) => deps.setTimeout(callback, delay),
                 setInterval: (callback, delay) => deps.setInterval(callback, delay),
@@ -37,8 +40,16 @@ const AppWiringModal = (() => {
                 getEditingId: () => app.editingId,
                 setEditingId: id => { app.editingId = id; },
                 getExpenses: () => deps.ExpenseStore.getSpese(),
-                categories: deps.CATEGORIES,
-                methods: deps.PAYMENT_METHODS,
+                categories: typeof core.getCategories === 'function'
+                    ? core.getCategories()
+                    : (deps.Catalog && typeof deps.Catalog.getCategories === 'function'
+                        ? deps.Catalog.getCategories()
+                        : deps.CATEGORIES),
+                methods: typeof core.getPaymentMethods === 'function'
+                    ? core.getPaymentMethods()
+                    : (deps.Catalog && typeof deps.Catalog.getPaymentMethods === 'function'
+                        ? deps.Catalog.getPaymentMethods()
+                        : deps.PAYMENT_METHODS),
                 setEditTags: tags => { app._editTags = tags; },
                 getEditTags: () => app._editTags,
                 initSearchableDropdown,

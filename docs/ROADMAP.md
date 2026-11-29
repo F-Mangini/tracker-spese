@@ -43,6 +43,11 @@ Completato il 2026-07-14:
 - Promosse tutte le modifiche validate di `dev` su `main`, aggiornando `stable/latest` con toggle data nell'header, parser categoria esplicita, filtri rapidi e negativi, ricerca tag con `#`, swipe tra pagine e colori categoria stabili.
 - Nuova release immutabile `releases/v2026.07.14/` creata e segnalata come consigliata in `releases.json`; `v2026.06.12` resta disponibile come stabile storica.
 
+Completato il 2026-11-29:
+
+- Promosse le modifiche validate di `dev` su `main`, aggiornando `stable/latest` (moduli ES nativi, automazione script PWA, banner fissi, tastiera/barra inserimento iOS, filtri data iOS e modifica spesa iOS).
+- Nuova release immutabile `releases/v2026.11.29/` dedicata ai fix iOS creata e segnalata come consigliata in `releases.json`; `v2026.07.14` resta disponibile come stabile storica.
+
 Aggiunte dagli appunti del 2026-06-03 e 2026-06-04:
 
 - Comportamento del tasto filtri configurabile, con modalita `adattivo`.
@@ -135,7 +140,7 @@ Completato:
 
 - Chart.js 4.4.7 e incluso localmente in `app/vendor/chart.umd.min.js`.
 - `releases.json` e la cartella sorgente `releases/v2026.05.30/` definiscono la prima baseline versionata.
-- `releases/v2026.07.14/` definisce la release consigliata corrente.
+- `releases/v2026.11.29/` definisce la release consigliata corrente.
 - i manifest dichiarano `scope` esplicito.
 - `releases/v2026.05.30/` registra un service worker con scope limitato alla singola release e cache offline degli asset locali.
 - le impostazioni leggono `releases.json` e mostrano una finestra versioni per installare `stable/latest` o la release consigliata, con badge `Installata` e senza applicare update automatici.
@@ -160,7 +165,7 @@ Da riprendere solo quando servira:
 
 - procedura di pubblicazione delle release successive;
 - compatibilita dati tra versioni se cambiera lo schema;
-- gestione di ulteriori release reali successive a `v2026.07.14`.
+- gestione di ulteriori release reali successive a `v2026.11.29`.
 
 ## Miglioramenti UX completati il 2026-07-12
 

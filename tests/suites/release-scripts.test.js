@@ -140,7 +140,8 @@ export default function register(test) {
                 notes: 'Prima release automatizzata',
                 schemaVersion: 1
             });
-            const previousRecommended = manifestAfter.releases.find(item => item.id === 'v2026.06.03');
+            const previousRecommendedId = JSON.parse(manifestBefore).recommended;
+            const previousRecommended = manifestAfter.releases.find(item => item.id === previousRecommendedId);
             assert.equal(previousRecommended.status, 'stable');
 
             assert.throws(() => {

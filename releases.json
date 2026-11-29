@@ -1,11 +1,19 @@
 {
-    "recommended": "v2026.07.14",
+    "recommended": "v2026.11.29",
     "releases": [
+        {
+            "id": "v2026.11.29",
+            "path": "releases/v2026.11.29/",
+            "date": "2026-11-29",
+            "status": "recommended",
+            "notes": "Stable dedicata ai fix iOS: banner fissi e swipe fluido, barra inserimento e tastiera stabili, filtri data e modifica spesa (dropdown, tag, data/ora).",
+            "schemaVersion": 1
+        },
         {
             "id": "v2026.07.14",
             "path": "releases/v2026.07.14/",
             "date": "2026-07-14",
-            "status": "recommended",
+            "status": "stable",
             "notes": "Stable con swipe tra pagine, filtri rapidi e negativi, ricerca tag con #, categoria forzata e colori categoria stabili.",
             "schemaVersion": 1
         },

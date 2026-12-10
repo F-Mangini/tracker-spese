@@ -184,8 +184,11 @@
     <div id="modal-overlay" class="overlay hidden">
         <div id="edit-modal" class="modal">
             <div class="modal-header">
-                <textarea id="edit-descrizione" class="modal-title-input" rows="1" maxlength="32"
-                    placeholder="Descrizione..." aria-label="Descrizione spesa" enterkeyhint="done"></textarea>
+                <div class="modal-title-wrap">
+                    <span class="modal-title-sizer" aria-hidden="true">Descrizione...</span>
+                    <textarea id="edit-descrizione" class="modal-title-input" rows="1" maxlength="32"
+                        placeholder="Descrizione..." aria-label="Descrizione spesa" enterkeyhint="done"></textarea>
+                </div>
                 <button id="modal-close" class="modal-close-btn">&times;</button>
             </div>
             <div class="modal-body">

@@ -10,6 +10,18 @@ export const ModalFormController = (() => {
         return String(value || '').replace(/[\r\n]+/g, ' ');
     }
 
+    function syncTitleWidth(el) {
+        if (!el || !el.parentElement || typeof el.parentElement.querySelector !== 'function') return;
+        const sizer = el.parentElement.querySelector('.modal-title-sizer');
+        if (!sizer) return;
+
+        const value = String(el.value || '');
+        const placeholder = el.placeholder ||
+            (typeof el.getAttribute === 'function' ? el.getAttribute('placeholder') : '') ||
+            'Descrizione...';
+        sizer.textContent = value || placeholder;
+    }
+
     function getElement(doc, id) {
         if (!doc || typeof doc.getElementById !== 'function') return null;
         return doc.getElementById(id);
@@ -40,8 +52,9 @@ export const ModalFormController = (() => {
             const el = getElement(activeDocument, id);
             if (!el) return;
             el.value = value;
-            if (id === 'edit-descrizione' && 'scrollLeft' in el) {
-                el.scrollLeft = 0;
+            if (id === 'edit-descrizione') {
+                if ('scrollLeft' in el) el.scrollLeft = 0;
+                syncTitleWidth(el);
             }
         });
     }
@@ -162,7 +175,9 @@ export const ModalFormController = (() => {
                     if (sanitized !== el.value) {
                         el.value = sanitized;
                     }
+                    syncTitleWidth(el);
                 });
+                syncTitleWidth(el);
             }
         });
     }
@@ -180,6 +195,7 @@ export const ModalFormController = (() => {
         readForm,
         bindPickerFields,
         bindPlainFieldEnterBlur,
-        clearPickerVisuals
+        clearPickerVisuals,
+        syncTitleWidth
     };
 })();

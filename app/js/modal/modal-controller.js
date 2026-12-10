@@ -151,6 +151,10 @@ export const ModalController = (() => {
         if (mobileController && typeof mobileController.bindOverlayTouchLock === 'function') {
             mobileController.bindOverlayTouchLock({ document: doc });
         }
+
+        if (mobileController && typeof mobileController.bindStrictFieldTouchGuard === 'function') {
+            mobileController.bindStrictFieldTouchGuard({ document: doc });
+        }
     }
 
     function open(options = {}, id) {

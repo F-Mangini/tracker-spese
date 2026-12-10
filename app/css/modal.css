@@ -137,19 +137,44 @@
     font-weight: 700;
 }
 
-.modal-title-input {
-    flex: 1;
+.modal-title-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex: 0 1 auto;
     min-width: 0;
-    margin-left: -8px;
-    padding: 4px 8px;
+    max-width: calc(100% - 34px);
+    margin-left: -10px;
+}
+
+.modal-title-sizer,
+.modal-title-input {
+    padding: 4px 12px 4px 8px;
     height: 36px;
     border: 2px solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
     font-size: 1.1rem;
     font-weight: 700;
     font-family: inherit;
     line-height: 24px;
+}
+
+.modal-title-sizer {
+    display: block;
+    max-width: 100%;
+    visibility: hidden;
+    pointer-events: none;
+    white-space: pre;
+    overflow: hidden;
+    min-width: 48px;
+}
+
+.modal-title-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--radius-sm);
+    background: transparent;
     color: var(--text-primary);
     outline: none;
     resize: none;
@@ -254,6 +279,11 @@
     text-transform: uppercase;
     letter-spacing: 0.04em;
     margin-bottom: 6px;
+}
+
+#edit-modal .form-group label {
+    width: fit-content;
+    pointer-events: none;
 }
 
 .form-group input,

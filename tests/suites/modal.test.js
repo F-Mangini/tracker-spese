@@ -1720,11 +1720,17 @@ export default function register(test) {
         assert(editModalMatch, 'Markup #edit-modal non trovato in app/index.html');
         const editModalHtml = editModalMatch[0];
 
-        const headerMatch = editModalHtml.match(/<div class="modal-header">([\s\S]*?)<\/div>/);
+        const headerMatch = editModalHtml.match(/<div class="modal-header">([\s\S]*?)<\/div>\s*<div class="modal-body">/);
         assert(headerMatch, 'Header di #edit-modal non trovato');
+        assert(headerMatch[1].includes('class="modal-title-wrap"'), 'Titolo editabile deve avere wrapper auto-adattivo');
+        assert(headerMatch[1].includes('class="modal-title-sizer"'), 'Titolo editabile deve includere sizer orizzontale');
         assert(headerMatch[1].includes('id="edit-descrizione"'), 'Descrizione deve stare nel modal-header');
         assert(/id="edit-descrizione"[^>]*maxlength="32"/.test(headerMatch[1]), 'Descrizione titolo deve avere maxlength');
         assert(!headerMatch[1].includes('Modifica Spesa'), 'Titolo statico Modifica Spesa deve essere sostituito');
+
+        const modalCss = readAppFile('css/modal.css');
+        assert(/#edit-modal\s+\.form-group\s+label\s*\{[^}]*pointer-events\s*:\s*none/.test(modalCss),
+            'Le label di #edit-modal devono avere pointer-events: none per evitare hitbox troppo ampie');
 
         const bodyMatch = editModalHtml.match(/<div class="modal-body">([\s\S]*?)<div class="modal-footer">/);
         assert(bodyMatch, 'Body di #edit-modal non trovato');
@@ -1751,9 +1757,16 @@ export default function register(test) {
         assert(formRows.some(row => row.includes('id="edit-data"') && row.includes('id="edit-ora"')),
             'Data e Ora devono condividere la .form-row finale a due colonne');
 
+        const titleSizer = { textContent: '' };
         const descEl = {
             value: 'Titolo iniziale',
+            placeholder: 'Descrizione...',
             scrollLeft: 42,
+            parentElement: {
+                querySelector(selector) {
+                    return selector === '.modal-title-sizer' ? titleSizer : null;
+                }
+            },
             listeners: {},
             addEventListener(event, handler) {
                 this.listeners[event] = handler;
@@ -1780,11 +1793,17 @@ export default function register(test) {
             toInputTime: date => AppUI.toInputTime(date)
         });
         assert.equal(descEl.scrollLeft, 0);
+        assert.equal(titleSizer.textContent, 'Spritz a Casabase');
 
         ModalFormController.bindPlainFieldEnterBlur({ document: doc });
         descEl.value = 'Spritz\na Casabase';
         descEl.listeners.input();
         assert.equal(descEl.value, 'Spritz a Casabase');
+        assert.equal(titleSizer.textContent, 'Spritz a Casabase');
+
+        descEl.value = '';
+        descEl.listeners.input();
+        assert.equal(titleSizer.textContent, 'Descrizione...');
 
         descEl.value = '  Cena\ncon amici  ';
         const parsed = ModalFormController.readForm({
@@ -1793,5 +1812,96 @@ export default function register(test) {
         });
         assert.equal(parsed.success, true);
         assert.equal(parsed.data.descrizione, 'Cena con amici');
+    });
+
+    test('Guard touch modale blocca tap sullo sfondo reindirizzati verso campi vicini ma lascia passare tap diretti', () => {
+        const { ModalMobileController } = loadUiViews();
+        let currentNow = 1000;
+        const listeners = {};
+        let blurred = [];
+        let activeElement = null;
+
+        const fieldRect = { left: 20, right: 190, top: 320, bottom: 364, width: 170, height: 44 };
+        const fieldTarget = {
+            id: 'edit-importo',
+            getBoundingClientRect: () => fieldRect,
+            matches: selector => selector.includes('textarea'),
+            blur() { blurred.push('edit-importo'); },
+            closest(selector) {
+                return selector.includes('textarea') ? fieldTarget : null;
+            }
+        };
+        const activeOther = {
+            id: 'edit-nota',
+            matches: selector => selector.includes('textarea'),
+            blur() { blurred.push('edit-nota'); }
+        };
+        const bgTarget = {
+            closest: () => null
+        };
+        const modal = {
+            contains: el => el === fieldTarget || el === activeOther,
+            addEventListener(event, handler) {
+                listeners[event] = handler;
+            }
+        };
+        const doc = {
+            body: {},
+            documentElement: {},
+            get activeElement() { return activeElement; },
+            getElementById: id => (id === 'edit-modal' ? modal : null)
+        };
+
+        assert.equal(ModalMobileController.bindStrictFieldTouchGuard({ document: doc, now: () => currentNow }), true);
+        assert.equal(ModalMobileController.bindStrictFieldTouchGuard({ document: doc, now: () => currentNow }), false);
+
+        // 1. Tap sullo sfondo vicino al campo -> eventuale mousedown/click/focusin reindirizzato viene bloccato
+        activeElement = activeOther;
+        listeners.touchstart({ target: bgTarget, touches: [{ clientX: 100, clientY: 310 }] });
+        listeners.touchend({ target: bgTarget });
+
+        let prevented = false;
+        let stopped = false;
+        listeners.mousedown({
+            target: fieldTarget,
+            preventDefault() { prevented = true; },
+            stopPropagation() { stopped = true; }
+        });
+        assert.equal(prevented, true);
+        assert.equal(stopped, true);
+        assert(blurred.includes('edit-nota'));
+
+        blurred = [];
+        listeners.focusin({ target: fieldTarget });
+        assert(blurred.includes('edit-importo'));
+
+        // 2. Tap diretto dentro il campo cancella subito la soppressione e lascia passare mousedown/focusin
+        blurred = [];
+        listeners.touchstart({ target: fieldTarget, touches: [{ clientX: 80, clientY: 340 }] });
+        prevented = false;
+        stopped = false;
+        listeners.mousedown({
+            target: fieldTarget,
+            preventDefault() { prevented = true; },
+            stopPropagation() { stopped = true; }
+        });
+        listeners.focusin({ target: fieldTarget });
+        assert.equal(prevented, false);
+        assert.equal(stopped, false);
+        assert.deepEqual(blurred, []);
+
+        // 3. pointerdown touch con coordinate fuori dal rettangolo del campo viene bloccato
+        prevented = false;
+        stopped = false;
+        listeners.pointerdown({
+            pointerType: 'touch',
+            target: fieldTarget,
+            clientX: 220,
+            clientY: 340,
+            preventDefault() { prevented = true; },
+            stopPropagation() { stopped = true; }
+        });
+        assert.equal(prevented, true);
+        assert.equal(stopped, true);
     });
 };

@@ -155,6 +155,10 @@ export const ModalController = (() => {
         if (mobileController && typeof mobileController.bindStrictFieldTouchGuard === 'function') {
             mobileController.bindStrictFieldTouchGuard({ document: doc });
         }
+
+        if (mobileController && typeof mobileController.bindFocusScrollAlignment === 'function') {
+            mobileController.bindFocusScrollAlignment({ document: doc, window: win });
+        }
     }
 
     function open(options = {}, id) {
@@ -186,6 +190,11 @@ export const ModalController = (() => {
         options.setModalInteractionReleaseSuspended(false);
         options.setLastViewportHeight(options.getViewportHeight());
 
+        const mobileController = getMobileController(options);
+        if (mobileController && typeof mobileController.resetFocusScroll === 'function') {
+            mobileController.resetFocusScroll({ document: doc });
+        }
+
         doc.getElementById('modal-overlay').classList.remove('hidden');
         doc.body.classList.add('no-scroll');
         options.startModalViewportWatch();
@@ -209,9 +218,13 @@ export const ModalController = (() => {
         options.setModalInteractionActive(false);
         options.stopModalViewportWatch();
 
+        const mobileController = getMobileController(options);
         options.setTimeout(() => {
             overlay.classList.remove('closing');
             overlay.classList.add('hidden');
+            if (mobileController && typeof mobileController.resetFocusScroll === 'function') {
+                mobileController.resetFocusScroll({ document: doc });
+            }
         }, 280);
 
         options.runHistoryAction(options.getCloseHistoryAction({

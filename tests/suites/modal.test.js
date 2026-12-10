@@ -1731,6 +1731,8 @@ export default function register(test) {
         const modalCss = readAppFile('css/modal.css');
         assert(/#edit-modal\s+\.form-group\s+label\s*\{[^}]*pointer-events\s*:\s*none/.test(modalCss),
             'Le label di #edit-modal devono avere pointer-events: none per evitare hitbox troppo ampie');
+        assert(/\.modal-title-input:focus\s*\{[^}]*background\s*:\s*transparent[^}]*border-color\s*:\s*transparent/.test(modalCss),
+            'Il titolo descrizione al focus non deve cambiare background ne evidenziarsi');
 
         const bodyMatch = editModalHtml.match(/<div class="modal-body">([\s\S]*?)<div class="modal-footer">/);
         assert(bodyMatch, 'Body di #edit-modal non trovato');
@@ -1903,5 +1905,152 @@ export default function register(test) {
         });
         assert.equal(prevented, true);
         assert.equal(stopped, true);
+    });
+
+    test('Allineamento scroll modale porta in prima riga Categoria (editabile), Tag (editabile) e Nota mantenendo fermo header e tornando alla base', () => {
+        const { ModalMobileController } = loadUiViews();
+        const listeners = {};
+        const scheduled = new Map();
+        let nextTimerId = 1;
+        let activeElement = null;
+        const scrollCalls = [];
+
+        const modalBody = {
+            scrollTop: 0,
+            clientHeight: 460,
+            _naturalHeight: 460,
+            style: {},
+            get scrollHeight() {
+                const padBottom = parseFloat(this.style.paddingBottom) || 16;
+                return this._naturalHeight + Math.max(0, padBottom - 16);
+            },
+            getBoundingClientRect: () => ({ top: 240, bottom: 700, height: 460 }),
+            scrollTo({ top, behavior }) {
+                scrollCalls.push({ top, behavior });
+                this.scrollTop = top;
+            }
+        };
+
+        const makeGroup = baseTop => ({
+            getBoundingClientRect: () => ({ top: 240 + baseTop - modalBody.scrollTop })
+        });
+        const catGroup = makeGroup(100);
+        const tagGroup = makeGroup(184);
+        const notaGroup = makeGroup(292);
+
+        const catDropdown = { closest: s => (s === '.form-group' ? catGroup : null) };
+        const tagDropdown = { closest: s => (s === '.form-group' ? tagGroup : null) };
+
+        const catInput = {
+            tagName: 'TEXTAREA',
+            readOnly: true,
+            matches: s => s === '.sd-input',
+            closest: s => (s.includes('#sd-categoria') ? catDropdown : null)
+        };
+        const tagInput = {
+            tagName: 'TEXTAREA',
+            readOnly: false,
+            matches: s => s === '.sd-input',
+            closest: s => (s.includes('#sd-tags') ? tagDropdown : null)
+        };
+        const notaInput = {
+            id: 'edit-nota',
+            tagName: 'TEXTAREA',
+            readOnly: false,
+            closest: s => (s === '.form-group' ? notaGroup : null)
+        };
+        const importoInput = {
+            id: 'edit-importo',
+            tagName: 'TEXTAREA',
+            readOnly: false,
+            closest: () => null
+        };
+
+        const modal = {
+            style: {},
+            contains: () => true,
+            getBoundingClientRect: () => ({ top: 172, height: 610 }),
+            querySelector: s => (s === '.modal-body' ? modalBody : null),
+            addEventListener(event, handler) {
+                listeners[event] = handler;
+            }
+        };
+        const doc = {
+            get activeElement() { return activeElement; },
+            getElementById: id => (id === 'edit-modal' ? modal : null)
+        };
+        const win = {
+            getComputedStyle: () => ({ paddingTop: '16px', paddingBottom: '16px' })
+        };
+        const runAllTimers = () => {
+            const entries = [...scheduled.entries()];
+            scheduled.clear();
+            entries.forEach(([, fn]) => fn());
+        };
+
+        assert.equal(ModalMobileController.bindFocusScrollAlignment({
+            document: doc,
+            window: win,
+            setTimeout: fn => {
+                const id = nextTimerId++;
+                scheduled.set(id, fn);
+                return id;
+            },
+            clearTimeout: id => { scheduled.delete(id); }
+        }), true);
+
+        // 1° click su Categoria (readonly): non deve scorrere ne bloccare l'altezza
+        activeElement = catInput;
+        listeners.focusin({ target: catInput });
+        assert.equal(modalBody.scrollTop, 0);
+        assert.equal(modal.style.height, undefined);
+
+        // 2° click su Categoria (readOnly = false): scorre Categoria in prima riga (100 - 16 = 84) bloccando altezza modale
+        catInput.readOnly = false;
+        listeners.focusin({ target: catInput });
+        assert.equal(modal.style.height, '610px');
+        assert.equal(modalBody.scrollTop, 84);
+        assert.equal(modalBody.style.paddingBottom, '100px');
+
+        // Passaggio diretto da Categoria a Nota: cancella il reset e porta Nota in prima riga (292 - 16 = 276)
+        listeners.focusout({ target: catInput });
+        activeElement = notaInput;
+        listeners.focusin({ target: notaInput });
+        assert.equal(modal.style.height, '610px');
+        assert.equal(modalBody.scrollTop, 276);
+        assert.equal(modalBody.style.paddingBottom, '292px');
+
+        // Passaggio diretto da Nota a Tag editabile: porta Tag in prima riga (184 - 16 = 168) e riduce padding dopo lo scroll
+        listeners.focusout({ target: notaInput });
+        activeElement = tagInput;
+        listeners.focusin({ target: tagInput });
+        assert.equal(modalBody.scrollTop, 168);
+        assert.equal(modalBody.style.paddingBottom, '292px');
+        runAllTimers();
+        assert.equal(modalBody.style.paddingBottom, '184px');
+
+        // Quando nulla e selezionato torna alla base (scrollTop = 0) e rilascia lock altezza e padding
+        activeElement = null;
+        listeners.focusout({ target: tagInput });
+        runAllTimers();
+        assert.equal(modalBody.scrollTop, 0);
+        runAllTimers();
+        assert.equal(modalBody.style.paddingBottom, '');
+        assert.equal(modal.style.height, '');
+
+        // Focus su Importo non fa scorrere
+        activeElement = importoInput;
+        listeners.focusin({ target: importoInput });
+        assert.equal(modalBody.scrollTop, 0);
+        assert.equal(modal.style.height, '');
+
+        // Reset esplicito azzera subito
+        activeElement = notaInput;
+        listeners.focusin({ target: notaInput });
+        assert.equal(modalBody.scrollTop, 276);
+        assert.equal(ModalMobileController.resetFocusScroll({ document: doc }), true);
+        assert.equal(modalBody.scrollTop, 0);
+        assert.equal(modalBody.style.paddingBottom, '');
+        assert.equal(modal.style.height, '');
     });
 };

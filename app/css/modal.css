@@ -149,7 +149,7 @@
 
 .modal-title-sizer,
 .modal-title-input {
-    padding: 4px 12px 4px 8px;
+    padding: 4px 28px 4px 8px;
     height: 36px;
     border: 2px solid transparent;
     font-size: 1.1rem;
@@ -165,7 +165,7 @@
     pointer-events: none;
     white-space: pre;
     overflow: hidden;
-    min-width: 48px;
+    min-width: 64px;
 }
 
 .modal-title-input {
@@ -184,7 +184,6 @@
     scrollbar-width: none;
     -ms-overflow-style: none;
     touch-action: pan-x;
-    transition: border-color 0.2s, background 0.2s;
 }
 
 .modal-title-input::-webkit-scrollbar {
@@ -197,14 +196,8 @@
 }
 
 .modal-title-input:focus {
-    background: var(--bg-input);
-    border-color: var(--accent);
-}
-
-@media (hover: hover) {
-    .modal-title-input:hover:not(:focus) {
-        background: var(--bg-primary);
-    }
+    background: transparent;
+    border-color: transparent;
 }
 
 .modal-close-btn {
@@ -279,6 +272,10 @@
     text-transform: uppercase;
     letter-spacing: 0.04em;
     margin-bottom: 6px;
+}
+
+#edit-modal .form-group {
+    margin-bottom: 16px;
 }
 
 #edit-modal .form-group label {

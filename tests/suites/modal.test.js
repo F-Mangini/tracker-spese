@@ -1,7 +1,8 @@
 import {
     assert,
     loadUiViews,
-    expense
+    expense,
+    readAppFile
 } from '../helpers.js';
 
 export default function register(test) {
@@ -1710,5 +1711,87 @@ export default function register(test) {
         const listTarget = targetWith({ '.sd-list': sdList });
         assert.equal(runMove(exportOverlay, listTarget, [50, 50], [70, 52]), true);
         assert.equal(runMove(exportOverlay, listTarget, [50, 50], [52, 80]), false);
+    });
+
+    test('Modale modifica spesa usa descrizione come titolo editabile e nuovo ordine compatto', () => {
+        const { ModalFormController, AppUI } = loadUiViews();
+        const html = readAppFile('index.html');
+        const editModalMatch = html.match(/<div id="edit-modal"[\s\S]*?<\/div>\s*<\/div>\s*(?=\s*<div id="release-modal-overlay")/);
+        assert(editModalMatch, 'Markup #edit-modal non trovato in app/index.html');
+        const editModalHtml = editModalMatch[0];
+
+        const headerMatch = editModalHtml.match(/<div class="modal-header">([\s\S]*?)<\/div>/);
+        assert(headerMatch, 'Header di #edit-modal non trovato');
+        assert(headerMatch[1].includes('id="edit-descrizione"'), 'Descrizione deve stare nel modal-header');
+        assert(/id="edit-descrizione"[^>]*maxlength="32"/.test(headerMatch[1]), 'Descrizione titolo deve avere maxlength');
+        assert(!headerMatch[1].includes('Modifica Spesa'), 'Titolo statico Modifica Spesa deve essere sostituito');
+
+        const bodyMatch = editModalHtml.match(/<div class="modal-body">([\s\S]*?)<div class="modal-footer">/);
+        assert(bodyMatch, 'Body di #edit-modal non trovato');
+        const bodyHtml = bodyMatch[1];
+
+        const idxImporto = bodyHtml.indexOf('id="edit-importo"');
+        const idxMetodo = bodyHtml.indexOf('id="sd-metodo"');
+        const idxNota = bodyHtml.indexOf('id="edit-nota"');
+        const idxData = bodyHtml.indexOf('id="edit-data"');
+        const idxCategoria = bodyHtml.indexOf('id="sd-categoria"');
+        const idxOra = bodyHtml.indexOf('id="edit-ora"');
+        const idxTags = bodyHtml.indexOf('id="sd-tags"');
+
+        assert(idxImporto >= 0 && idxMetodo > idxImporto);
+        assert(idxNota > idxMetodo && idxNota < idxData, 'Nota deve stare tra Importo/Pagamento e Data/Categoria');
+        assert(idxData > idxNota && idxCategoria > idxData, 'Data e Categoria devono essere affiancate');
+        assert(idxOra > idxCategoria && idxTags > idxOra, 'Ora deve stare sotto Data prima di Tag');
+        assert(!bodyHtml.includes('id="edit-descrizione"'), 'Descrizione non deve essere duplicata nel body');
+
+        const formRows = [...bodyHtml.matchAll(/<div class="form-row">([\s\S]*?)<\/div>\s*(?=<div class="form-(?:group|row)"|<\/div>)/g)]
+            .map(m => m[1]);
+        assert(formRows.some(row => row.includes('id="edit-data"') && row.includes('id="sd-categoria"')),
+            'Data e Categoria devono condividere una .form-row a due colonne');
+        assert(formRows.some(row => row.includes('id="edit-ora"') && !row.includes('id="edit-data"')),
+            'Ora deve occupare la colonna sinistra della propria .form-row');
+
+        const descEl = {
+            value: 'Titolo iniziale',
+            scrollLeft: 42,
+            listeners: {},
+            addEventListener(event, handler) {
+                this.listeners[event] = handler;
+            },
+            blur() {}
+        };
+        const elements = {
+            'edit-importo': { value: '15.5', listeners: {}, addEventListener() {}, blur() {} },
+            'edit-descrizione': descEl,
+            'edit-data': { value: '2026-12-08', listeners: {}, addEventListener() {}, blur() {} },
+            'edit-ora': { value: '13:10', listeners: {}, addEventListener() {}, blur() {} },
+            'edit-nota': { value: '', listeners: {}, addEventListener() {}, blur() {} }
+        };
+        const doc = {
+            getElementById(id) {
+                return elements[id] || null;
+            }
+        };
+
+        ModalFormController.fillForm({
+            document: doc,
+            spesa: expense({ descrizione: 'Spritz a Casabase', importo: 15.5, data: '2026-12-08T12:10:00.000Z' }),
+            toInputDate: date => AppUI.toInputDate(date),
+            toInputTime: date => AppUI.toInputTime(date)
+        });
+        assert.equal(descEl.scrollLeft, 0);
+
+        ModalFormController.bindPlainFieldEnterBlur({ document: doc });
+        descEl.value = 'Spritz\na Casabase';
+        descEl.listeners.input();
+        assert.equal(descEl.value, 'Spritz a Casabase');
+
+        descEl.value = '  Cena\ncon amici  ';
+        const parsed = ModalFormController.readForm({
+            document: doc,
+            parseAmountInput: value => AppUI.parseAmountInput(value)
+        });
+        assert.equal(parsed.success, true);
+        assert.equal(parsed.data.descrizione, 'Cena con amici');
     });
 };

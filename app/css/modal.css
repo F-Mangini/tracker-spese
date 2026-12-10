@@ -115,6 +115,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     padding: 20px 20px 12px;
     flex-shrink: 0;
     position: relative;
@@ -136,6 +137,51 @@
     font-weight: 700;
 }
 
+.modal-title-input {
+    flex: 1;
+    min-width: 0;
+    margin-left: -8px;
+    padding: 4px 8px;
+    height: 36px;
+    border: 2px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font-size: 1.1rem;
+    font-weight: 700;
+    font-family: inherit;
+    line-height: 24px;
+    color: var(--text-primary);
+    outline: none;
+    resize: none;
+    white-space: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    touch-action: pan-x;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.modal-title-input::-webkit-scrollbar {
+    display: none;
+}
+
+.modal-title-input::placeholder {
+    color: var(--text-tertiary);
+    font-weight: 600;
+}
+
+.modal-title-input:focus {
+    background: var(--bg-input);
+    border-color: var(--accent);
+}
+
+@media (hover: hover) {
+    .modal-title-input:hover:not(:focus) {
+        background: var(--bg-primary);
+    }
+}
+
 .modal-close-btn {
     border: none;
     background: none;
@@ -144,6 +190,7 @@
     color: var(--text-secondary);
     width: 36px;
     height: 36px;
+    flex-shrink: 0;
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -274,6 +321,7 @@
 }
 
 .sd-input {
+    display: block;
     width: 100%;
     padding: 10px 32px 10px 14px;
     border: 2px solid var(--border);
@@ -295,6 +343,22 @@
     border-color: var(--accent);
 }
 
+.form-row .sd-input {
+    padding: 10px 28px 10px 12px;
+}
+
+.searchable-dropdown:has(.sd-arrow)::after {
+    content: '';
+    position: absolute;
+    right: 2px;
+    top: 2px;
+    bottom: 2px;
+    width: 30px;
+    border-radius: 0 calc(var(--radius-sm) - 2px) calc(var(--radius-sm) - 2px) 0;
+    background: linear-gradient(to right, transparent, var(--bg-input) 42%);
+    pointer-events: none;
+}
+
 .sd-arrow {
     position: absolute;
     right: 10px;
@@ -304,6 +368,7 @@
     font-size: 0.7rem;
     color: var(--text-tertiary);
     transition: transform 0.2s;
+    z-index: 1;
 }
 
 .searchable-dropdown.open .sd-arrow {

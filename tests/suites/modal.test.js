@@ -1732,24 +1732,24 @@ export default function register(test) {
 
         const idxImporto = bodyHtml.indexOf('id="edit-importo"');
         const idxMetodo = bodyHtml.indexOf('id="sd-metodo"');
+        const idxCategoria = bodyHtml.indexOf('id="sd-categoria"');
+        const idxTags = bodyHtml.indexOf('id="sd-tags"');
         const idxNota = bodyHtml.indexOf('id="edit-nota"');
         const idxData = bodyHtml.indexOf('id="edit-data"');
-        const idxCategoria = bodyHtml.indexOf('id="sd-categoria"');
         const idxOra = bodyHtml.indexOf('id="edit-ora"');
-        const idxTags = bodyHtml.indexOf('id="sd-tags"');
 
         assert(idxImporto >= 0 && idxMetodo > idxImporto);
-        assert(idxNota > idxMetodo && idxNota < idxData, 'Nota deve stare tra Importo/Pagamento e Data/Categoria');
-        assert(idxData > idxNota && idxCategoria > idxData, 'Data e Categoria devono essere affiancate');
-        assert(idxOra > idxCategoria && idxTags > idxOra, 'Ora deve stare sotto Data prima di Tag');
+        assert(idxCategoria > idxMetodo && idxTags > idxCategoria, 'Categoria deve seguire Importo/Pagamento e precedere Tag');
+        assert(idxNota > idxTags && idxData > idxNota, 'Nota deve seguire Tag e precedere Data/Ora');
+        assert(idxOra > idxData, 'Data e Ora devono essere ultimi affiancati');
         assert(!bodyHtml.includes('id="edit-descrizione"'), 'Descrizione non deve essere duplicata nel body');
 
         const formRows = [...bodyHtml.matchAll(/<div class="form-row">([\s\S]*?)<\/div>\s*(?=<div class="form-(?:group|row)"|<\/div>)/g)]
             .map(m => m[1]);
-        assert(formRows.some(row => row.includes('id="edit-data"') && row.includes('id="sd-categoria"')),
-            'Data e Categoria devono condividere una .form-row a due colonne');
-        assert(formRows.some(row => row.includes('id="edit-ora"') && !row.includes('id="edit-data"')),
-            'Ora deve occupare la colonna sinistra della propria .form-row');
+        assert(formRows.some(row => row.includes('id="sd-categoria"') && !row.includes('id="edit-data"') && !row.includes('id="sd-metodo"')),
+            'Categoria deve occupare la colonna sinistra della propria .form-row con spazio libero a destra');
+        assert(formRows.some(row => row.includes('id="edit-data"') && row.includes('id="edit-ora"')),
+            'Data e Ora devono condividere la .form-row finale a due colonne');
 
         const descEl = {
             value: 'Titolo iniziale',

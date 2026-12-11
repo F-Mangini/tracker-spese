@@ -855,6 +855,8 @@ export default function register(test) {
         const modalCss = readAppFile('css/modal.css');
         assert(/#sd-metodo\s+\.sd-list,\s*#sd-categoria\s+\.sd-list\s*\{[^}]*max-height\s*:\s*108px/.test(modalCss),
             'Pagamento e Categoria devono mostrare 3 voci visibili (108px) come Tag');
+        assert(/\.tag-dropdown\s+\.sd-list\s*\{[^}]*left\s*:\s*-10px[^}]*right\s*:\s*auto[^}]*width\s*:\s*calc\(50%\s*\+\s*4px\)/.test(modalCss),
+            'La tendina dei tag deve avere larghezza allineata alla colonna sinistra');
     });
 
     test('Controller form modale popola campi, legge dati e collega micro-eventi', () => {

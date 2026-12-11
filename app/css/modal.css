@@ -557,7 +557,8 @@
 
 .tag-dropdown .sd-list {
     left: -10px;
-    right: -10px;
+    right: auto;
+    width: calc(50% + 4px);
     max-height: 108px;
 }
 
@@ -565,6 +566,12 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+}
+
+.tag-dropdown .sd-item > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .tag-hint-icon {

@@ -570,6 +570,7 @@
 }
 
 .tag-dropdown .sd-list {
+    top: calc(100% + 12px);
     left: auto;
     right: -10px;
     width: calc(50% + 4px);

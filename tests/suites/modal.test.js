@@ -855,8 +855,8 @@ export default function register(test) {
         const modalCss = readAppFile('css/modal.css');
         assert(/#sd-metodo\s+\.sd-list,\s*#sd-categoria\s+\.sd-list\s*\{[^}]*max-height\s*:\s*108px/.test(modalCss),
             'Pagamento e Categoria devono mostrare 3 voci visibili (108px) come Tag');
-        assert(/\.tag-dropdown\s+\.sd-list\s*\{[^}]*left\s*:\s*auto[^}]*right\s*:\s*-10px[^}]*width\s*:\s*calc\(50%\s*\+\s*4px\)/.test(modalCss),
-            'La tendina dei tag deve stare sul lato destro allineata alla colonna destra');
+        assert(/\.tag-dropdown\s+\.sd-list\s*\{[^}]*top\s*:\s*calc\(100%\s*\+\s*12px\)[^}]*left\s*:\s*auto[^}]*right\s*:\s*-10px[^}]*width\s*:\s*calc\(50%\s*\+\s*4px\)/.test(modalCss),
+            'La tendina dei tag deve stare sul lato destro allineata alla colonna destra con lo stesso gap verticale degli altri dropdown');
         assert(/\.tag-chips\s*\{[^}]*flex-direction\s*:\s*row-reverse/.test(modalCss),
             'I tag inseriti devono allinearsi e riempirsi da destra a sinistra');
         assert(/#edit-modal:has\(#sd-categoria\.open\)\s+\.tag-form-group\s*>\s*label\s*\{[^}]*margin-left\s*:\s*calc\(50%\s*\+\s*6px\)/.test(modalCss),

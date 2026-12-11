@@ -1,11 +1,19 @@
 {
-    "recommended": "v2026.11.29",
+    "recommended": "v2026.12.11",
     "releases": [
+        {
+            "id": "v2026.12.11",
+            "path": "releases/v2026.12.11/",
+            "date": "2026-12-11",
+            "status": "recommended",
+            "notes": "Modifica spesa ridisegnata: descrizione editabile nell'header con hitbox adattiva, nuovo ordine campi compatto, dropdown a 3 voci con Pagamento ordinato per uso, tag a destra, scroll in prima riga per Categoria/Tag/Nota e guard anti-tap accidentali.",
+            "schemaVersion": 1
+        },
         {
             "id": "v2026.11.29",
             "path": "releases/v2026.11.29/",
             "date": "2026-11-29",
-            "status": "recommended",
+            "status": "stable",
             "notes": "Stable dedicata ai fix iOS: banner fissi e swipe fluido, barra inserimento e tastiera stabili, filtri data e modifica spesa (dropdown, tag, data/ora).",
             "schemaVersion": 1
         },

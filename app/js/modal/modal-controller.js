@@ -4,6 +4,7 @@
 
 import { ModalFormController } from './modal-form-controller.js';
 import { ModalMobileController } from './modal-mobile-controller.js';
+import { ModalView } from './modal-view.js';
 
 export const ModalController = (() => {
     function getDocument(options) {
@@ -151,6 +152,14 @@ export const ModalController = (() => {
         if (mobileController && typeof mobileController.bindOverlayTouchLock === 'function') {
             mobileController.bindOverlayTouchLock({ document: doc });
         }
+
+        if (mobileController && typeof mobileController.bindStrictFieldTouchGuard === 'function') {
+            mobileController.bindStrictFieldTouchGuard({ document: doc });
+        }
+
+        if (mobileController && typeof mobileController.bindFocusScrollAlignment === 'function') {
+            mobileController.bindFocusScrollAlignment({ document: doc, window: win });
+        }
     }
 
     function open(options = {}, id) {
@@ -172,8 +181,12 @@ export const ModalController = (() => {
             toInputTime: date => options.toInputTime(date)
         });
 
+        const orderedMethods = ModalView.orderDropdownItemsByUsage(
+            options.methods,
+            ModalView.getMethodStats(spese)
+        );
         options.initSearchableDropdown('sd-categoria', options.categories, spesa.categoria || 'altro');
-        options.initSearchableDropdown('sd-metodo', options.methods, spesa.metodo || 'carta');
+        options.initSearchableDropdown('sd-metodo', orderedMethods, spesa.metodo || 'carta');
 
         options.setEditTags(Array.isArray(spesa.tags) ? [...spesa.tags] : []);
         options.initTagInput();
@@ -181,6 +194,11 @@ export const ModalController = (() => {
         options.setModalInteractionActive(false);
         options.setModalInteractionReleaseSuspended(false);
         options.setLastViewportHeight(options.getViewportHeight());
+
+        const mobileController = getMobileController(options);
+        if (mobileController && typeof mobileController.resetFocusScroll === 'function') {
+            mobileController.resetFocusScroll({ document: doc });
+        }
 
         doc.getElementById('modal-overlay').classList.remove('hidden');
         doc.body.classList.add('no-scroll');
@@ -205,9 +223,13 @@ export const ModalController = (() => {
         options.setModalInteractionActive(false);
         options.stopModalViewportWatch();
 
+        const mobileController = getMobileController(options);
         options.setTimeout(() => {
             overlay.classList.remove('closing');
             overlay.classList.add('hidden');
+            if (mobileController && typeof mobileController.resetFocusScroll === 'function') {
+                mobileController.resetFocusScroll({ document: doc });
+            }
         }, 280);
 
         options.runHistoryAction(options.getCloseHistoryAction({

@@ -1,7 +1,8 @@
 import {
     assert,
     loadUiViews,
-    expense
+    expense,
+    readAppFile
 } from '../helpers.js';
 
 export default function register(test) {
@@ -806,8 +807,62 @@ export default function register(test) {
 
         assert.deepEqual(allTags, ['casa', 'lavoro', 'salute', 'viaggio']);
         assert.equal(suggestions[0].tag, 'salute');
+        assert.equal(suggestions[0].icon, '\uD83D\uDD50');
+        assert.equal(suggestions[1].tag, 'casa');
+        assert.equal(suggestions[1].icon, '');
+        assert(suggestions.every(item => item.icon !== '\u2b50'), 'Nessun tag deve mostrare la stellina');
+        const fullTagHtml = ModalView.renderTagList({ allTags, currentTags: [], filter: '', stats });
+        assert(!fullTagHtml.includes('\u2b50'));
         assert(filteredHtml.includes('data-tag="viaggio"'));
         assert(createHtml.includes('data-tag="nuovotag"'));
+    });
+
+    test('Vista modale ordina metodi di pagamento per piu recente e frequenza senza stellina e limita tendine a 3 voci', () => {
+        const { ModalView } = loadUiViews();
+        const methods = [
+            { id: 'bonifico', emoji: '🏦', nome: 'Bonifico' },
+            { id: 'carta', emoji: '💳', nome: 'Carta' },
+            { id: 'contanti', emoji: '💵', nome: 'Contanti' },
+            { id: 'satispay', emoji: '📱', nome: 'Satispay' }
+        ];
+        const spese = [
+            expense({ id: '1', data: '2026-05-10T10:00:00.000Z', metodo: 'carta' }),
+            expense({ id: '2', data: '2026-05-11T10:00:00.000Z', metodo: 'carta' }),
+            expense({ id: '3', data: '2026-05-12T10:00:00.000Z', metodo: 'carta' }),
+            expense({ id: '4', data: '2026-05-13T10:00:00.000Z', metodo: 'contanti' }),
+            expense({ id: '5', data: '2026-05-14T10:00:00.000Z', metodo: 'contanti' }),
+            expense({ id: '6', data: '2026-05-15T10:00:00.000Z', metodo: 'satispay' })
+        ];
+
+        const stats = ModalView.getMethodStats(spese);
+        const ordered = ModalView.orderDropdownItemsByUsage(methods, stats);
+        assert.deepEqual(ordered.map(item => item.id), ['satispay', 'carta', 'contanti', 'bonifico']);
+        assert.equal(ordered[0].hintIcon, '\uD83D\uDD50');
+        assert(ordered.slice(1).every(item => !item.hintIcon));
+        assert(ordered.every(item => item.hintIcon !== '\u2b50'));
+
+        const defaultHtml = ModalView.renderDropdownList(ordered, 'carta', { showHints: true });
+        assert(defaultHtml.includes('\uD83D\uDD50'));
+        assert(!defaultHtml.includes('\u2b50'));
+
+        const filteredHtml = ModalView.renderDropdownList(ordered, 'carta', { showHints: false });
+        assert(!filteredHtml.includes('\uD83D\uDD50'));
+
+        const emptyOrdered = ModalView.orderDropdownItemsByUsage(methods, ModalView.getMethodStats([]));
+        assert.deepEqual(emptyOrdered.map(item => item.id), ['bonifico', 'carta', 'contanti', 'satispay']);
+        assert(emptyOrdered.every(item => !item.hintIcon));
+
+        const modalCss = readAppFile('css/modal.css');
+        assert(/#sd-metodo\s+\.sd-list,\s*#sd-categoria\s+\.sd-list\s*\{[^}]*max-height\s*:\s*108px/.test(modalCss),
+            'Pagamento e Categoria devono mostrare 3 voci visibili (108px) come Tag');
+        assert(/\.tag-dropdown\s+\.sd-list\s*\{[^}]*top\s*:\s*calc\(100%\s*\+\s*12px\)[^}]*left\s*:\s*auto[^}]*right\s*:\s*-10px[^}]*width\s*:\s*calc\(50%\s*\+\s*4px\)/.test(modalCss),
+            'La tendina dei tag deve stare sul lato destro allineata alla colonna destra con lo stesso gap verticale degli altri dropdown');
+        assert(/\.tag-chips\s*\{[^}]*flex-direction\s*:\s*row-reverse/.test(modalCss),
+            'I tag inseriti devono allinearsi e riempirsi da destra a sinistra');
+        assert(/#edit-modal:has\(#sd-categoria\.open\)\s+\.tag-form-group\s*>\s*label\s*\{[^}]*margin-left\s*:\s*calc\(50%\s*\+\s*6px\)/.test(modalCss),
+            'Con Categoria aperta la label Tag deve spostarsi nella colonna destra');
+        assert(/#edit-modal:has\(#sd-categoria\.open\)\s+\.tag-dropdown\s+\.sd-input\s*\{[^}]*padding-left\s*:\s*calc\(50%\s*\+\s*6px\)/.test(modalCss),
+            'Con Categoria aperta Aggiungi tag deve spostarsi nella colonna destra');
     });
 
     test('Controller form modale popola campi, legge dati e collega micro-eventi', () => {
@@ -1710,5 +1765,551 @@ export default function register(test) {
         const listTarget = targetWith({ '.sd-list': sdList });
         assert.equal(runMove(exportOverlay, listTarget, [50, 50], [70, 52]), true);
         assert.equal(runMove(exportOverlay, listTarget, [50, 50], [52, 80]), false);
+    });
+
+    test('Modale modifica spesa usa descrizione come titolo editabile e nuovo ordine compatto', () => {
+        const { ModalFormController, AppUI } = loadUiViews();
+        const html = readAppFile('index.html');
+        const editModalMatch = html.match(/<div id="edit-modal"[\s\S]*?<\/div>\s*<\/div>\s*(?=\s*<div id="release-modal-overlay")/);
+        assert(editModalMatch, 'Markup #edit-modal non trovato in app/index.html');
+        const editModalHtml = editModalMatch[0];
+
+        const headerMatch = editModalHtml.match(/<div class="modal-header">([\s\S]*?)<\/div>\s*<div class="modal-body">/);
+        assert(headerMatch, 'Header di #edit-modal non trovato');
+        assert(headerMatch[1].includes('class="modal-title-wrap"'), 'Titolo editabile deve avere wrapper auto-adattivo');
+        assert(headerMatch[1].includes('class="modal-title-sizer"'), 'Titolo editabile deve includere sizer orizzontale');
+        assert(headerMatch[1].includes('id="edit-descrizione"'), 'Descrizione deve stare nel modal-header');
+        assert(/id="edit-descrizione"[^>]*maxlength="32"/.test(headerMatch[1]), 'Descrizione titolo deve avere maxlength');
+        assert(!headerMatch[1].includes('Modifica Spesa'), 'Titolo statico Modifica Spesa deve essere sostituito');
+
+        const modalCss = readAppFile('css/modal.css');
+        assert(/#edit-modal\s+\.form-group\s+label\s*\{[^}]*pointer-events\s*:\s*none/.test(modalCss),
+            'Le label di #edit-modal devono avere pointer-events: none per evitare hitbox troppo ampie');
+        assert(/\.modal-title-input:focus\s*\{[^}]*background\s*:\s*transparent[^}]*border-color\s*:\s*transparent/.test(modalCss),
+            'Il titolo descrizione al focus non deve cambiare background ne evidenziarsi');
+
+        const bodyMatch = editModalHtml.match(/<div class="modal-body">([\s\S]*?)<div class="modal-footer">/);
+        assert(bodyMatch, 'Body di #edit-modal non trovato');
+        const bodyHtml = bodyMatch[1];
+
+        const idxImporto = bodyHtml.indexOf('id="edit-importo"');
+        const idxMetodo = bodyHtml.indexOf('id="sd-metodo"');
+        const idxCategoria = bodyHtml.indexOf('id="sd-categoria"');
+        const idxTags = bodyHtml.indexOf('id="sd-tags"');
+        const idxNota = bodyHtml.indexOf('id="edit-nota"');
+        const idxData = bodyHtml.indexOf('id="edit-data"');
+        const idxOra = bodyHtml.indexOf('id="edit-ora"');
+
+        assert(idxImporto >= 0 && idxMetodo > idxImporto);
+        assert(idxCategoria > idxMetodo && idxTags > idxCategoria, 'Categoria deve seguire Importo/Pagamento e precedere Tag');
+        assert(idxNota > idxTags && idxData > idxNota, 'Nota deve seguire Tag e precedere Data/Ora');
+        assert(idxOra > idxData, 'Data e Ora devono essere ultimi affiancati');
+        assert(!bodyHtml.includes('id="edit-descrizione"'), 'Descrizione non deve essere duplicata nel body');
+
+        const formRows = [...bodyHtml.matchAll(/<div class="form-row">([\s\S]*?)<\/div>\s*(?=<div class="form-(?:group|row)"|<\/div>)/g)]
+            .map(m => m[1]);
+        assert(formRows.some(row => row.includes('id="sd-categoria"') && !row.includes('id="edit-data"') && !row.includes('id="sd-metodo"')),
+            'Categoria deve occupare la colonna sinistra della propria .form-row con spazio libero a destra');
+        assert(formRows.some(row => row.includes('id="edit-data"') && row.includes('id="edit-ora"')),
+            'Data e Ora devono condividere la .form-row finale a due colonne');
+
+        const titleSizer = { textContent: '' };
+        const descEl = {
+            value: 'Titolo iniziale',
+            placeholder: 'Descrizione...',
+            scrollLeft: 42,
+            parentElement: {
+                querySelector(selector) {
+                    return selector === '.modal-title-sizer' ? titleSizer : null;
+                }
+            },
+            listeners: {},
+            addEventListener(event, handler) {
+                this.listeners[event] = handler;
+            },
+            blur() {}
+        };
+        const elements = {
+            'edit-importo': { value: '15.5', listeners: {}, addEventListener() {}, blur() {} },
+            'edit-descrizione': descEl,
+            'edit-data': { value: '2026-12-08', listeners: {}, addEventListener() {}, blur() {} },
+            'edit-ora': { value: '13:10', listeners: {}, addEventListener() {}, blur() {} },
+            'edit-nota': { value: '', listeners: {}, addEventListener() {}, blur() {} }
+        };
+        const doc = {
+            getElementById(id) {
+                return elements[id] || null;
+            }
+        };
+
+        ModalFormController.fillForm({
+            document: doc,
+            spesa: expense({ descrizione: 'Spritz a Casabase', importo: 15.5, data: '2026-12-08T12:10:00.000Z' }),
+            toInputDate: date => AppUI.toInputDate(date),
+            toInputTime: date => AppUI.toInputTime(date)
+        });
+        assert.equal(descEl.scrollLeft, 0);
+        assert.equal(titleSizer.textContent, 'Spritz a Casabase');
+
+        ModalFormController.bindPlainFieldEnterBlur({ document: doc });
+        descEl.value = 'Spritz\na Casabase';
+        descEl.listeners.input();
+        assert.equal(descEl.value, 'Spritz a Casabase');
+        assert.equal(titleSizer.textContent, 'Spritz a Casabase');
+
+        descEl.value = '';
+        descEl.listeners.input();
+        assert.equal(titleSizer.textContent, 'Descrizione...');
+
+        descEl.value = '  Cena\ncon amici  ';
+        const parsed = ModalFormController.readForm({
+            document: doc,
+            parseAmountInput: value => AppUI.parseAmountInput(value)
+        });
+        assert.equal(parsed.success, true);
+        assert.equal(parsed.data.descrizione, 'Cena con amici');
+    });
+
+    test('Guard touch modale blocca tap sullo sfondo reindirizzati verso campi vicini ma lascia passare tap diretti', () => {
+        const { ModalMobileController } = loadUiViews();
+        let currentNow = 1000;
+        const listeners = {};
+        let blurred = [];
+        let activeElement = null;
+
+        const fieldRect = { left: 20, right: 190, top: 320, bottom: 364, width: 170, height: 44 };
+        const fieldTarget = {
+            id: 'edit-importo',
+            getBoundingClientRect: () => fieldRect,
+            matches: selector => selector.includes('textarea'),
+            blur() { blurred.push('edit-importo'); },
+            closest(selector) {
+                return selector.includes('textarea') ? fieldTarget : null;
+            }
+        };
+        const activeOther = {
+            id: 'edit-nota',
+            matches: selector => selector.includes('textarea'),
+            blur() { blurred.push('edit-nota'); }
+        };
+        const bgTarget = {
+            closest: () => null
+        };
+        const modal = {
+            contains: el => el === fieldTarget || el === activeOther,
+            addEventListener(event, handler) {
+                listeners[event] = handler;
+            }
+        };
+        const doc = {
+            body: {},
+            documentElement: {},
+            get activeElement() { return activeElement; },
+            getElementById: id => (id === 'edit-modal' ? modal : null)
+        };
+
+        assert.equal(ModalMobileController.bindStrictFieldTouchGuard({ document: doc, now: () => currentNow }), true);
+        assert.equal(ModalMobileController.bindStrictFieldTouchGuard({ document: doc, now: () => currentNow }), false);
+
+        // 1. Tap sullo sfondo vicino al campo -> eventuale mousedown/click/focusin reindirizzato viene bloccato
+        activeElement = activeOther;
+        listeners.touchstart({ target: bgTarget, touches: [{ clientX: 100, clientY: 310 }] });
+        listeners.touchend({ target: bgTarget });
+
+        let prevented = false;
+        let stopped = false;
+        listeners.mousedown({
+            target: fieldTarget,
+            preventDefault() { prevented = true; },
+            stopPropagation() { stopped = true; }
+        });
+        assert.equal(prevented, true);
+        assert.equal(stopped, true);
+        assert(blurred.includes('edit-nota'));
+
+        blurred = [];
+        listeners.focusin({ target: fieldTarget });
+        assert(blurred.includes('edit-importo'));
+
+        // 2. Tap diretto dentro il campo cancella subito la soppressione e lascia passare mousedown/focusin
+        blurred = [];
+        listeners.touchstart({ target: fieldTarget, touches: [{ clientX: 80, clientY: 340 }] });
+        prevented = false;
+        stopped = false;
+        listeners.mousedown({
+            target: fieldTarget,
+            preventDefault() { prevented = true; },
+            stopPropagation() { stopped = true; }
+        });
+        listeners.focusin({ target: fieldTarget });
+        assert.equal(prevented, false);
+        assert.equal(stopped, false);
+        assert.deepEqual(blurred, []);
+
+        // 3. pointerdown touch con coordinate fuori dal rettangolo del campo viene bloccato
+        prevented = false;
+        stopped = false;
+        listeners.pointerdown({
+            pointerType: 'touch',
+            target: fieldTarget,
+            clientX: 220,
+            clientY: 340,
+            preventDefault() { prevented = true; },
+            stopPropagation() { stopped = true; }
+        });
+        assert.equal(prevented, true);
+        assert.equal(stopped, true);
+    });
+
+    test('Allineamento scroll modale porta in prima riga Categoria (editabile), Tag (editabile) e Nota mantenendo fermo header e tornando alla base', () => {
+        const { ModalMobileController } = loadUiViews();
+        const listeners = {};
+        const scheduled = new Map();
+        let nextTimerId = 1;
+        let activeElement = null;
+        const scrollCalls = [];
+
+        const modalBody = {
+            scrollTop: 0,
+            clientHeight: 460,
+            _naturalHeight: 460,
+            style: {},
+            get scrollHeight() {
+                const padBottom = parseFloat(this.style.paddingBottom) || 16;
+                return this._naturalHeight + Math.max(0, padBottom - 16);
+            },
+            getBoundingClientRect: () => ({ top: 240, bottom: 700, height: 460 }),
+            scrollTo({ top, behavior }) {
+                scrollCalls.push({ top, behavior });
+                this.scrollTop = top;
+            }
+        };
+
+        const makeGroup = baseTop => ({
+            getBoundingClientRect: () => ({ top: 240 + baseTop - modalBody.scrollTop })
+        });
+        const catGroup = makeGroup(100);
+        const tagGroup = makeGroup(184);
+        const notaGroup = makeGroup(292);
+
+        const catDropdown = { closest: s => (s === '.form-group' ? catGroup : null) };
+        const tagDropdown = { closest: s => (s === '.form-group' ? tagGroup : null) };
+
+        const catInput = {
+            tagName: 'TEXTAREA',
+            readOnly: true,
+            matches: s => s === '.sd-input',
+            closest: s => (s.includes('#sd-categoria') ? catDropdown : null)
+        };
+        const tagInput = {
+            tagName: 'TEXTAREA',
+            readOnly: false,
+            matches: s => s === '.sd-input',
+            closest: s => (s.includes('#sd-tags') ? tagDropdown : null)
+        };
+        const notaInput = {
+            id: 'edit-nota',
+            tagName: 'TEXTAREA',
+            readOnly: false,
+            closest: s => (s === '.form-group' ? notaGroup : null)
+        };
+        const importoInput = {
+            id: 'edit-importo',
+            tagName: 'TEXTAREA',
+            readOnly: false,
+            closest: () => null
+        };
+
+        const modal = {
+            style: {},
+            contains: () => true,
+            getBoundingClientRect: () => ({ top: 172, height: 610 }),
+            querySelector: s => (s === '.modal-body' ? modalBody : null),
+            addEventListener(event, handler) {
+                listeners[event] = handler;
+            }
+        };
+        const doc = {
+            get activeElement() { return activeElement; },
+            getElementById: id => (id === 'edit-modal' ? modal : null)
+        };
+        const win = {
+            getComputedStyle: () => ({ paddingTop: '16px', paddingBottom: '16px' })
+        };
+        const runAllTimers = () => {
+            const entries = [...scheduled.entries()];
+            scheduled.clear();
+            entries.forEach(([, fn]) => fn());
+        };
+
+        assert.equal(ModalMobileController.bindFocusScrollAlignment({
+            document: doc,
+            window: win,
+            setTimeout: fn => {
+                const id = nextTimerId++;
+                scheduled.set(id, fn);
+                return id;
+            },
+            clearTimeout: id => { scheduled.delete(id); }
+        }), true);
+
+        // 1° click su Categoria (readonly): non deve scorrere ne bloccare l'altezza
+        activeElement = catInput;
+        listeners.focusin({ target: catInput });
+        assert.equal(modalBody.scrollTop, 0);
+        assert.equal(modal.style.height, undefined);
+
+        // 2° click su Categoria (readOnly = false): scorre Categoria in prima riga (100 - 16 = 84) bloccando altezza modale
+        catInput.readOnly = false;
+        listeners.focusin({ target: catInput });
+        assert.equal(modal.style.height, '610px');
+        assert.equal(modalBody.scrollTop, 84);
+        assert.equal(modalBody.style.paddingBottom, '100px');
+
+        // Passaggio diretto da Categoria a Nota: cancella il reset e porta Nota in prima riga (292 - 16 = 276)
+        listeners.focusout({ target: catInput });
+        activeElement = notaInput;
+        listeners.focusin({ target: notaInput });
+        assert.equal(modal.style.height, '610px');
+        assert.equal(modalBody.scrollTop, 276);
+        assert.equal(modalBody.style.paddingBottom, '292px');
+
+        // Passaggio diretto da Nota a Tag editabile: porta subito Tag in prima riga (184 - 16 = 168) e aggiorna padding senza ritardi
+        listeners.focusout({ target: notaInput });
+        activeElement = tagInput;
+        listeners.focusin({ target: tagInput });
+        assert.equal(modalBody.scrollTop, 168);
+        assert.equal(modalBody.style.paddingBottom, '184px');
+
+        // Quando nulla e selezionato torna alla base (scrollTop = 0) e rilascia lock altezza e padding
+        activeElement = null;
+        listeners.focusout({ target: tagInput });
+        runAllTimers();
+        assert.equal(modalBody.scrollTop, 0);
+        runAllTimers();
+        assert.equal(modalBody.style.paddingBottom, '');
+        assert.equal(modal.style.height, '');
+
+        // Focus su Importo non fa scorrere
+        activeElement = importoInput;
+        listeners.focusin({ target: importoInput });
+        assert.equal(modalBody.scrollTop, 0);
+        assert.equal(modal.style.height, '');
+
+        // Reset esplicito azzera subito
+        activeElement = notaInput;
+        listeners.focusin({ target: notaInput });
+        assert.equal(modalBody.scrollTop, 276);
+        assert.equal(ModalMobileController.resetFocusScroll({ document: doc }), true);
+        assert.equal(modalBody.scrollTop, 0);
+        assert.equal(modalBody.style.paddingBottom, '');
+        assert.equal(modal.style.height, '');
+    });
+
+    test('Chiusura tastiera con indietro su Pagamento, Categoria e Tag lascia la tendina aperta non editabile e riporta la modale alla base', () => {
+        const { ModalInteractions, ModalMobileController } = loadUiViews();
+        const classes = new Set();
+        const listeners = {};
+        const modalListeners = {};
+        const scheduled = new Map();
+        let nextTimerId = 1;
+        let activeElement = null;
+        let viewportHeight = 852;
+        let lastViewportHeight = 852;
+        const winScrollCalls = [];
+
+        const input = {
+            tagName: 'TEXTAREA',
+            dataset: {},
+            readOnly: true,
+            value: '',
+            listeners: {},
+            setAttribute() {},
+            removeAttribute() {},
+            matches: s => s === '.sd-input',
+            closest(s) {
+                if (s.includes('#sd-categoria')) return container;
+                if (s === '.searchable-dropdown') return container;
+                return null;
+            },
+            addEventListener(event, handler) {
+                this.listeners[event] = handler;
+            },
+            focus() {
+                activeElement = input;
+                if (this.listeners.focus) this.listeners.focus();
+            },
+            blur() {
+                activeElement = null;
+                if (this.listeners.blur) this.listeners.blur();
+            }
+        };
+        const list = { innerHTML: '', querySelectorAll: () => [] };
+        const catGroup = { getBoundingClientRect: () => ({ top: 240 + 100 - modalBody.scrollTop }) };
+        const container = {
+            id: 'sd-categoria',
+            innerHTML: '',
+            classList: {
+                add(cls) { classes.add(cls); },
+                remove(cls) { classes.delete(cls); },
+                contains(cls) { return classes.has(cls); }
+            },
+            closest: s => (s === '.form-group' ? catGroup : null),
+            querySelector(selector) {
+                if (selector === '.sd-input') return input;
+                if (selector === '.sd-list') return list;
+                return null;
+            }
+        };
+        const modalBody = {
+            scrollTop: 0,
+            clientHeight: 460,
+            _naturalHeight: 460,
+            style: {},
+            get scrollHeight() {
+                const padBottom = parseFloat(this.style.paddingBottom) || 16;
+                return this._naturalHeight + Math.max(0, padBottom - 16);
+            },
+            getBoundingClientRect: () => ({ top: 240, bottom: 700, height: 460 }),
+            scrollTo({ top }) {
+                this.scrollTop = top;
+            }
+        };
+        const overlay = { scrollTop: 35 };
+        const modal = {
+            scrollTop: 22,
+            style: {},
+            contains: el => el === input || el === container,
+            getBoundingClientRect: () => ({ top: 172, height: 610 }),
+            querySelector(selector) {
+                if (selector === '.modal-body') return modalBody;
+                return null;
+            },
+            addEventListener(event, handler) {
+                modalListeners[event] = handler;
+            }
+        };
+        const doc = {
+            get activeElement() { return activeElement; },
+            getElementById(id) {
+                if (id === 'sd-categoria') return container;
+                if (id === 'edit-modal') return modal;
+                if (id === 'modal-overlay') return overlay;
+                return null;
+            },
+            querySelector(selector) {
+                if (selector === '#edit-modal .searchable-dropdown.open') {
+                    return classes.has('open') ? container : null;
+                }
+                return null;
+            }
+        };
+        const win = {
+            innerHeight: 852,
+            scrollY: 40,
+            visualViewport: {
+                get height() { return viewportHeight; },
+                offsetTop: 40
+            },
+            getComputedStyle: () => ({ paddingTop: '16px', paddingBottom: '16px' }),
+            scrollTo(x, y) {
+                winScrollCalls.push([x, y]);
+                this.scrollY = y;
+            }
+        };
+        const runAllTimers = () => {
+            const entries = [...scheduled.entries()];
+            scheduled.clear();
+            entries.forEach(([, fn]) => fn());
+        };
+
+        ModalInteractions.createSearchableDropdown({
+            containerId: 'sd-categoria',
+            items: [
+                { id: 'altro', emoji: '📦', nome: 'Altro' },
+                { id: 'bar', emoji: '☕', nome: 'Bar' }
+            ],
+            currentValue: 'altro',
+            document: doc,
+            setTimeout: fn => {
+                const id = nextTimerId++;
+                scheduled.set(id, fn);
+                return id;
+            }
+        });
+        ModalMobileController.bindFocusScrollAlignment({
+            document: doc,
+            window: win,
+            setTimeout: fn => {
+                const id = nextTimerId++;
+                scheduled.set(id, fn);
+                return id;
+            },
+            clearTimeout: id => { scheduled.delete(id); }
+        });
+
+        const mobileOptions = {
+            document: doc,
+            window: win,
+            isModalOpen: () => true,
+            getLastViewportHeight: () => lastViewportHeight,
+            setLastViewportHeight: v => { lastViewportHeight = v; },
+            setKeyboardWatchTimer: () => {},
+            setInterval: () => 1,
+            clearInterval: () => {},
+            exitDropdownEditing: dd => ModalInteractions.exitDropdownEditing(dd)
+        };
+        ModalMobileController.startViewportWatch(mobileOptions);
+
+        // 1° tap apre dropdown readonly, 2° tap entra in scrittura e scorre Categoria in prima riga azzerando eventuali scroll antenati
+        input.listeners.mousedown({ preventDefault() {} });
+        runAllTimers();
+        input.listeners.mousedown({ preventDefault() {} });
+        modalListeners.focusin({ target: input });
+        assert(classes.has('open'));
+        assert.equal(input.readOnly, false);
+        assert.equal(modalBody.scrollTop, 84);
+        assert.equal(modal.scrollTop, 0);
+        assert.equal(overlay.scrollTop, 0);
+        assert.deepEqual(winScrollCalls[0], [0, 0]);
+
+        // Tastiera si apre (in piu frame animati) -> poi si chiude con Indietro (anche in piu frame)
+        viewportHeight = 760;
+        ModalMobileController.handleViewportChange(mobileOptions);
+        viewportHeight = 520;
+        ModalMobileController.handleViewportChange(mobileOptions);
+
+        viewportHeight = 680;
+        ModalMobileController.handleViewportChange(mobileOptions);
+        viewportHeight = 840;
+        ModalMobileController.handleViewportChange(mobileOptions);
+
+        // La tendina resta aperta ma esce dalla scrittura testuale e la modale torna alla base
+        assert(classes.has('open'), 'La tendina deve restare selezionata/aperta');
+        assert.equal(input.readOnly, true, 'Il campo deve tornare non editabile');
+        assert.equal(input.value, '📦 Altro', 'Valore vuoto ripristina la voce selezionata');
+        assert.equal(modalBody.scrollTop, 0, 'La modale deve tornare alla posizione base');
+        runAllTimers();
+        assert.equal(modal.style.height, '');
+        assert.equal(modalBody.style.paddingBottom, '');
+
+        // Un nuovo tap touch (touchend -> focusin -> mousedown -> click) non sposta il campo prima del click compatibilita
+        input.listeners.touchstart({ touches: [{ clientX: 80, clientY: 420 }] });
+        modalListeners.touchend({});
+        input.listeners.touchend({});
+        modalListeners.focusin({ target: input });
+        assert.equal(input.readOnly, false);
+        assert(classes.has('open'));
+        assert.equal(modalBody.scrollTop, 0, 'Durante touchend Categoria resta fermo finche non passa mousedown/click');
+
+        modalListeners.mousedown({});
+        input.listeners.mousedown({ preventDefault() {} });
+        assert.equal(modalBody.scrollTop, 0, 'Anche su mousedown Categoria resta ancora fermo');
+
+        modalListeners.click({});
+        input.listeners.click();
+        assert.equal(modalBody.scrollTop, 84, 'Dopo click compatibilita Categoria si allinea subito in prima riga');
+        assert.equal(input.readOnly, false);
+        assert(classes.has('open'));
     });
 };

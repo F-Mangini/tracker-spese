@@ -53,10 +53,72 @@ export const ModalView = (() => {
         return '<div class="sd-empty">Nessun risultato</div>';
     }
 
-    function renderDropdownList(items, selectedId) {
-        return (Array.isArray(items) ? items : []).map((item, index) =>
-            `<div class="sd-item${item.id === selectedId ? ' selected' : ''}" data-id="${AppUI.escapeHtml(item.id)}" data-idx="${index}">${AppUI.escapeHtml(formatDropdownItem(item))}</div>`
-        ).join('');
+    function renderDropdownList(items, selectedId, options = {}) {
+        const showHints = options.showHints !== false;
+        return (Array.isArray(items) ? items : []).map((item, index) => {
+            const label = AppUI.escapeHtml(formatDropdownItem(item));
+            const hintIcon = showHints && item && item.hintIcon ? AppUI.escapeHtml(item.hintIcon) : '';
+            const content = hintIcon
+                ? `<span>${label}</span><span class="tag-hint-icon">${hintIcon}</span>`
+                : label;
+            return `<div class="sd-item${item.id === selectedId ? ' selected' : ''}" data-id="${AppUI.escapeHtml(item.id)}" data-idx="${index}">${content}</div>`;
+        }).join('');
+    }
+
+    function getMethodStats(spese) {
+        const freq = {};
+        const lastUsed = {};
+
+        (Array.isArray(spese) ? spese : []).forEach(spesa => {
+            const methodId = spesa && spesa.metodo;
+            if (!methodId) return;
+
+            const timestamp = new Date(spesa.data).getTime();
+            freq[methodId] = (freq[methodId] || 0) + 1;
+            if (!Number.isNaN(timestamp) && (!lastUsed[methodId] || timestamp > lastUsed[methodId])) {
+                lastUsed[methodId] = timestamp;
+            }
+        });
+
+        return { freq, lastUsed };
+    }
+
+    function orderDropdownItemsByUsage(items, stats = {}) {
+        const list = Array.isArray(items) ? items : [];
+        if (list.length === 0) return [];
+
+        const freq = (stats && stats.freq) || {};
+        const lastUsed = (stats && stats.lastUsed) || {};
+        const indexed = list.map((item, index) => ({ item, index }));
+        const used = indexed.filter(({ item }) => (lastUsed[item.id] || 0) > 0 || (freq[item.id] || 0) > 0);
+
+        if (used.length === 0) {
+            return list.slice();
+        }
+
+        const mostRecentEntry = used.slice().sort((a, b) => {
+            const lastDiff = (lastUsed[b.item.id] || 0) - (lastUsed[a.item.id] || 0);
+            if (lastDiff !== 0) return lastDiff;
+            const freqDiff = (freq[b.item.id] || 0) - (freq[a.item.id] || 0);
+            if (freqDiff !== 0) return freqDiff;
+            return a.index - b.index;
+        })[0];
+
+        const rest = indexed
+            .filter(({ item }) => item.id !== mostRecentEntry.item.id)
+            .sort((a, b) => {
+                const freqDiff = (freq[b.item.id] || 0) - (freq[a.item.id] || 0);
+                if (freqDiff !== 0) return freqDiff;
+                const lastDiff = (lastUsed[b.item.id] || 0) - (lastUsed[a.item.id] || 0);
+                if (lastDiff !== 0) return lastDiff;
+                return a.index - b.index;
+            })
+            .map(({ item }) => ({ ...item, hintIcon: '' }));
+
+        return [
+            { ...mostRecentEntry.item, hintIcon: '\uD83D\uDD50' },
+            ...rest
+        ];
     }
 
     function renderTagInputShell() {
@@ -127,23 +189,29 @@ export const ModalView = (() => {
         if (available.length === 0) return [];
 
         if (!query) {
-            const sorted = available.slice().sort((a, b) => (lastUsed[b] || 0) - (lastUsed[a] || 0));
-            const mostRecent = sorted[0];
+            const sortedByRecent = available.slice().sort((a, b) => {
+                const lastDiff = (lastUsed[b] || 0) - (lastUsed[a] || 0);
+                if (lastDiff !== 0) return lastDiff;
+                const freqDiff = (freq[b] || 0) - (freq[a] || 0);
+                if (freqDiff !== 0) return freqDiff;
+                return a.localeCompare(b, 'it');
+            });
+            const mostRecent = sortedByRecent[0];
             const ordered = [{ tag: mostRecent, icon: '\uD83D\uDD50' }];
 
-            const byFrequency = available.slice().sort((a, b) => (freq[b] || 0) - (freq[a] || 0));
-            for (const tag of byFrequency) {
-                if (tag !== mostRecent && ordered.length < 3) {
-                    ordered.push({ tag, icon: '\u2b50' });
-                }
-            }
+            const restByFrequency = available
+                .filter(tag => tag !== mostRecent)
+                .sort((a, b) => {
+                    const freqDiff = (freq[b] || 0) - (freq[a] || 0);
+                    if (freqDiff !== 0) return freqDiff;
+                    const lastDiff = (lastUsed[b] || 0) - (lastUsed[a] || 0);
+                    if (lastDiff !== 0) return lastDiff;
+                    return a.localeCompare(b, 'it');
+                });
 
-            const usedTags = new Set(ordered.map(item => item.tag));
-            for (const tag of sorted) {
-                if (!usedTags.has(tag)) {
-                    ordered.push({ tag, icon: '' });
-                }
-            }
+            restByFrequency.forEach(tag => {
+                ordered.push({ tag, icon: '' });
+            });
 
             return ordered;
         }
@@ -200,6 +268,8 @@ export const ModalView = (() => {
         getDropdownItems,
         renderDropdownEmpty,
         renderDropdownList,
+        getMethodStats,
+        orderDropdownItemsByUsage,
         renderTagInputShell,
         getAllTags,
         getTagStats,

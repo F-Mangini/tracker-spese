@@ -82,6 +82,7 @@ export const ModalInteractions = (() => {
     const TAP_MOVE_LIMIT = 10;
     const TOUCH_CLICK_GUARD_MS = 500;
     const dropdownClosers = new WeakMap();
+    const dropdownEditExiters = new WeakMap();
     const dropdownDisposers = new WeakMap();
 
     function closeDropdown(container) {
@@ -91,6 +92,14 @@ export const ModalInteractions = (() => {
         } else if (container && container.classList) {
             container.classList.remove('open');
         }
+    }
+
+    function exitDropdownEditing(container) {
+        const exit = container && dropdownEditExiters.get(container);
+        if (typeof exit === 'function') {
+            return !!exit();
+        }
+        return false;
     }
 
     function setReadOnlyState(input, readOnly) {
@@ -160,7 +169,21 @@ export const ModalInteractions = (() => {
             releaseInteractionAfterClose(options, wasOpen);
         };
 
+        const exitEditing = () => {
+            if (!isOpen() || !isEditable) return false;
+            unlockToken += 1;
+            isEditable = false;
+            touchState = null;
+            outsideTouch = null;
+            setReadOnlyState(input, isAppleTouch ? false : true);
+            if (!String(input.value || '').trim()) {
+                call(onResetValue);
+            }
+            return true;
+        };
+
         dropdownClosers.set(container, close);
+        dropdownEditExiters.set(container, exitEditing);
 
         const ignoreInternalBlurOnce = () => {
             const defer = getDefer(options);
@@ -504,7 +527,9 @@ export const ModalInteractions = (() => {
             }
 
             highlightIdx = -1;
-            list.innerHTML = ModalView.renderDropdownList(filtered, input.dataset.value);
+            list.innerHTML = ModalView.renderDropdownList(filtered, input.dataset.value, {
+                showHints: !String(filter || '').trim()
+            });
 
             list.querySelectorAll('.sd-item').forEach(el => {
                 el.addEventListener('mousedown', e => {
@@ -729,6 +754,7 @@ export const ModalInteractions = (() => {
 
     return {
         closeDropdown,
+        exitDropdownEditing,
         createSearchableDropdown,
         createTagInput
     };

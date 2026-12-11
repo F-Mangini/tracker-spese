@@ -6,6 +6,22 @@ export const ModalFormController = (() => {
     const PICKER_FIELD_IDS = ['edit-data', 'edit-ora'];
     const PLAIN_FIELD_IDS = ['edit-importo', 'edit-descrizione', 'edit-nota'];
 
+    function sanitizeSingleLine(value) {
+        return String(value || '').replace(/[\r\n]+/g, ' ');
+    }
+
+    function syncTitleWidth(el) {
+        if (!el || !el.parentElement || typeof el.parentElement.querySelector !== 'function') return;
+        const sizer = el.parentElement.querySelector('.modal-title-sizer');
+        if (!sizer) return;
+
+        const value = String(el.value || '');
+        const placeholder = el.placeholder ||
+            (typeof el.getAttribute === 'function' ? el.getAttribute('placeholder') : '') ||
+            'Descrizione...';
+        sizer.textContent = value || placeholder;
+    }
+
     function getElement(doc, id) {
         if (!doc || typeof doc.getElementById !== 'function') return null;
         return doc.getElementById(id);
@@ -34,7 +50,12 @@ export const ModalFormController = (() => {
 
         Object.entries(fields).forEach(([id, value]) => {
             const el = getElement(activeDocument, id);
-            if (el) el.value = value;
+            if (!el) return;
+            el.value = value;
+            if (id === 'edit-descrizione') {
+                if ('scrollLeft' in el) el.scrollLeft = 0;
+                syncTitleWidth(el);
+            }
         });
     }
 
@@ -65,12 +86,13 @@ export const ModalFormController = (() => {
 
         const dateVal = dateEl ? dateEl.value : '';
         const timeVal = timeEl ? timeEl.value : '';
+        const descrizione = descEl ? sanitizeSingleLine(descEl.value).trim() : '';
 
         return {
             success: true,
             data: {
                 importo: Math.round(importo * 100) / 100,
-                descrizione: (descEl && descEl.value) || 'Spesa',
+                descrizione: descrizione || 'Spesa',
                 categoria: getDropdownValue('sd-categoria', 'altro'),
                 metodo: getDropdownValue('sd-metodo', 'carta'),
                 data: new Date(`${dateVal}T${timeVal || '12:00'}:00`).toISOString(),
@@ -146,6 +168,17 @@ export const ModalFormController = (() => {
                 e.preventDefault();
                 el.blur();
             });
+
+            if (id === 'edit-descrizione') {
+                el.addEventListener('input', () => {
+                    const sanitized = sanitizeSingleLine(el.value);
+                    if (sanitized !== el.value) {
+                        el.value = sanitized;
+                    }
+                    syncTitleWidth(el);
+                });
+                syncTitleWidth(el);
+            }
         });
     }
 
@@ -162,6 +195,7 @@ export const ModalFormController = (() => {
         readForm,
         bindPickerFields,
         bindPlainFieldEnterBlur,
-        clearPickerVisuals
+        clearPickerVisuals,
+        syncTitleWidth
     };
 })();

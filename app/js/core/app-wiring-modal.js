@@ -23,6 +23,9 @@ export const AppWiringModal = (() => {
                 closeDropdown: dropdown => (deps.ModalInteractions && typeof deps.ModalInteractions.closeDropdown === 'function'
                     ? deps.ModalInteractions.closeDropdown(dropdown)
                     : undefined),
+                exitDropdownEditing: dropdown => (deps.ModalInteractions && typeof deps.ModalInteractions.exitDropdownEditing === 'function'
+                    ? deps.ModalInteractions.exitDropdownEditing(dropdown)
+                    : false),
                 clearSelection: () => deps.ModalMobileController.clearSelection(modalMobileOptions()),
                 setTimeout: (callback, delay) => deps.setTimeout(callback, delay),
                 setInterval: (callback, delay) => deps.setInterval(callback, delay),

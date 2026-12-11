@@ -10,6 +10,7 @@ export const ModalMobileController = (() => {
     const ALIGNABLE_DROPDOWN_SELECTOR = '#sd-categoria, #sd-tags';
     const strictGuardBound = new WeakSet();
     const focusScrollControllers = new WeakMap();
+    const modalViewportStates = new WeakMap();
 
     function noop() { }
 
@@ -263,17 +264,67 @@ export const ModalMobileController = (() => {
 
         if (prevHeight > 0) {
             if (isModalOpen(options)) {
-                const active = getActivePlainField(options);
+                const modal = doc && typeof doc.getElementById === 'function'
+                    ? doc.getElementById('edit-modal')
+                    : null;
+                let vpState = modal ? modalViewportStates.get(modal) : null;
+                if (modal && !vpState) {
+                    vpState = { baselineHeight: Math.max(prevHeight, currentHeight), keyboardOpen: false };
+                    modalViewportStates.set(modal, vpState);
+                }
 
-                if (shouldBlurForViewportChange(active, delta)) {
+                let keyboardJustClosed = delta > KEYBOARD_TRANSITION_THRESHOLD;
+                let keyboardJustOpened = delta < -KEYBOARD_TRANSITION_THRESHOLD;
+
+                if (vpState) {
+                    if (currentHeight > vpState.baselineHeight) {
+                        vpState.baselineHeight = currentHeight;
+                    }
+                    const shrunkBy = vpState.baselineHeight - currentHeight;
+                    if (!vpState.keyboardOpen && shrunkBy > KEYBOARD_TRANSITION_THRESHOLD) {
+                        vpState.keyboardOpen = true;
+                        keyboardJustOpened = true;
+                    } else if (vpState.keyboardOpen && shrunkBy < 40) {
+                        vpState.keyboardOpen = false;
+                        keyboardJustClosed = true;
+                    }
+                    if (keyboardJustClosed) {
+                        vpState.keyboardOpen = false;
+                    }
+                }
+
+                const active = getActivePlainField(options);
+                const focusScroll = modal && focusScrollControllers.get(modal);
+
+                if (keyboardJustClosed && active && shouldBlurForViewportChange(active, Math.max(delta, KEYBOARD_TRANSITION_THRESHOLD + 1))) {
                     blur(active);
-                } else if (delta < -KEYBOARD_TRANSITION_THRESHOLD) {
-                    const modal = doc && typeof doc.getElementById === 'function'
-                        ? doc.getElementById('edit-modal')
-                        : null;
-                    const focusScroll = modal && focusScrollControllers.get(modal);
+                } else if (keyboardJustClosed) {
+                    const openDropdown = getOpenDropdown(options);
+                    if (openDropdown) {
+                        let exited = false;
+                        if (typeof options.exitDropdownEditing === 'function') {
+                            exited = !!options.exitDropdownEditing(openDropdown);
+                        } else {
+                            const sdInput = openDropdown.querySelector('.sd-input');
+                            if (sdInput && !sdInput.readOnly) {
+                                sdInput.readOnly = true;
+                                exited = true;
+                            }
+                        }
+                        if (focusScroll && typeof focusScroll.returnToBase === 'function') {
+                            focusScroll.returnToBase({ smooth: true });
+                        } else if (exited && focusScroll && typeof focusScroll.reset === 'function') {
+                            focusScroll.reset();
+                        }
+                    } else if (focusScroll && typeof focusScroll.returnToBase === 'function') {
+                        const activeGroup = getAlignableFormGroup(doc && doc.activeElement, modal);
+                        if (!activeGroup) {
+                            focusScroll.returnToBase({ smooth: true });
+                        }
+                    }
+                } else if (keyboardJustOpened) {
                     if (focusScroll && typeof focusScroll.realign === 'function') {
-                        focusScroll.realign(doc.activeElement, { smooth: false });
+                        focusScroll.realign(doc && doc.activeElement, { smooth: false });
                     }
                 }
             }
@@ -301,8 +352,20 @@ export const ModalMobileController = (() => {
     function startViewportWatch(options = {}) {
         stopViewportWatch(options);
 
+        const initialHeight = getViewportHeight(options);
+        const doc = getDocument(options);
+        const modal = doc && typeof doc.getElementById === 'function'
+            ? doc.getElementById('edit-modal')
+            : null;
+        if (modal) {
+            modalViewportStates.set(modal, {
+                baselineHeight: initialHeight,
+                keyboardOpen: false
+            });
+        }
+
         if (typeof options.setLastViewportHeight === 'function') {
-            options.setLastViewportHeight(getViewportHeight(options));
+            options.setLastViewportHeight(initialHeight);
         }
 
         const setTimer = options.setInterval ||
@@ -685,6 +748,28 @@ export const ModalMobileController = (() => {
             return Math.max(0, Math.ceil(targetScrollTop + clientHeight - naturalHeight));
         };
 
+        const overlay = doc && typeof doc.getElementById === 'function'
+            ? doc.getElementById('modal-overlay')
+            : null;
+
+        const stabilizeAncestorScroll = () => {
+            if (modal && Number(modal.scrollTop || 0) !== 0) {
+                modal.scrollTop = 0;
+            }
+            if (overlay && Number(overlay.scrollTop || 0) !== 0) {
+                overlay.scrollTop = 0;
+            }
+            if (win && typeof win.scrollTo === 'function') {
+                const sy = Number(win.scrollY || 0);
+                const vvo = win.visualViewport && Number.isFinite(win.visualViewport.offsetTop)
+                    ? win.visualViewport.offsetTop
+                    : 0;
+                if (sy !== 0 || vvo !== 0) {
+                    try { win.scrollTo(0, 0); } catch (_) { }
+                }
+            }
+        };
+
         const alignGroup = (group, { smooth = true } = {}) => {
             if (!group) return false;
             clearTimers();
@@ -711,6 +796,7 @@ export const ModalMobileController = (() => {
                 applyExtraPadding(neededExtra);
             }
 
+            stabilizeAncestorScroll();
             scrollBodyTo(modalBody, targetScrollTop, smooth);
 
             if (neededExtra < extraPaddingBottom) {
@@ -726,6 +812,7 @@ export const ModalMobileController = (() => {
                 settleTimerId = setTimer(() => {
                     settleTimerId = null;
                     if (activeGroup !== group) return;
+                    stabilizeAncestorScroll();
                     const refreshedTarget = computeTargetScrollTop(group);
                     const refreshedExtra = computeNeededExtraPadding(refreshedTarget);
                     if (refreshedExtra > extraPaddingBottom) {
@@ -803,8 +890,12 @@ export const ModalMobileController = (() => {
                 const group = getAlignableFormGroup(el, modal);
                 return group ? alignGroup(group, opts) : false;
             },
+            returnToBase(opts = { smooth: true }) {
+                return returnToBase(opts);
+            },
             reset() {
                 clearTimers();
+                stabilizeAncestorScroll();
                 scrollBodyTo(modalBody, 0, false);
                 releaseLayoutLock();
             }

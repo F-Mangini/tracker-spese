@@ -1114,15 +1114,43 @@ export const InputBarController = (() => {
             if (!cls) cls = '-';
 
             const activeEl = doc.activeElement;
-            const act = (activeEl && (activeEl.id || activeEl.tagName)) || '-';
-            const sig = `${ih}|${ch}|${bh}|${vvh}|${vvo}|${sy}|${hdr}|${ban}|${mainT}|${mainH}|${ibT}|${ibB}|${ibCssB}|${vvVar}|${cls}|${act}`;
+            const act = (activeEl && (activeEl.id || activeEl.className || activeEl.tagName)) || '-';
+
+            let modalChunk = '';
+            const modalOverlay = getById('modal-overlay');
+            const editModal = getById('edit-modal');
+            const isModalVisible = !!(modalOverlay && modalOverlay.classList &&
+                typeof modalOverlay.classList.contains === 'function' &&
+                !modalOverlay.classList.contains('hidden') &&
+                editModal);
+            if (isModalVisible) {
+                const mRect = readRect(editModal);
+                const mTop = mRect ? Math.round(Number(mRect.top) || 0) : 'na';
+                const mH = mRect ? Math.round(Number(mRect.height) || 0) : 'na';
+                const mST = Math.round(Number(editModal.scrollTop) || 0);
+                const mLH = (editModal.style && editModal.style.height) || '-';
+                const ovST = Math.round(Number(modalOverlay.scrollTop) || 0);
+                const mb = typeof editModal.querySelector === 'function' ? editModal.querySelector('.modal-body') : null;
+                const mbST = mb ? Math.round(Number(mb.scrollTop) || 0) : -1;
+                const mbCH = mb ? Math.round(Number(mb.clientHeight) || 0) : -1;
+                const mbSH = mb ? Math.round(Number(mb.scrollHeight) || 0) : -1;
+                const mbPB = (mb && mb.style && mb.style.paddingBottom) || '-';
+                const openDd = typeof editModal.querySelector === 'function'
+                    ? editModal.querySelector('.searchable-dropdown.open')
+                    : null;
+                const ddId = (openDd && openDd.id) || '-';
+                const ro = activeEl && typeof activeEl.readOnly === 'boolean' ? (activeEl.readOnly ? '1' : '0') : '-';
+                modalChunk = ` mod=${mTop}/${mH}(st=${mST},lh=${mLH}) ov=${ovST} mb=${mbST}/${mbSH}(ch=${mbCH},pb=${mbPB}) dd=${ddId} ro=${ro}`;
+            }
+
+            const sig = `${ih}|${ch}|${bh}|${vvh}|${vvo}|${sy}|${hdr}|${ban}|${mainT}|${mainH}|${ibT}|${ibB}|${ibCssB}|${vvVar}|${cls}|${act}|${modalChunk}`;
             if (!always && sig === state.lastSig) {
                 return null;
             }
             state.lastSig = sig;
 
             const t = Math.round(getNow(win) - state.t0);
-            const line = `+${t}ms [${ev}] ih=${ih} ch=${ch} bh=${bh} vvh=${vvh} vvo=${vvo} s=${vvs} sy=${sy} hdr=${hdr} ban=${ban} main=${mainT}/${mainH} ib=${ibT}..${ibB}(${ibCssB}) var=${vvVar} cls=${cls} act=${act}`;
+            const line = `+${t}ms [${ev}] ih=${ih} ch=${ch} bh=${bh} vvh=${vvh} vvo=${vvo} s=${vvs} sy=${sy} hdr=${hdr} ban=${ban} main=${mainT}/${mainH} ib=${ibT}..${ibB}(${ibCssB}) var=${vvVar} cls=${cls} act=${act}${modalChunk}`;
             if (state.entries.length >= DEV_DIAG_MAX_ENTRIES) {
                 state.entries.shift();
             }
@@ -1344,6 +1372,18 @@ export const InputBarController = (() => {
                     startBurst('close');
                 }, { passive: true });
             }
+        }
+
+        const editModalEl = getById('edit-modal');
+        if (editModalEl && typeof editModalEl.addEventListener === 'function') {
+            editModalEl.addEventListener('focusin', () => {
+                record('m:focusin', true);
+                startBurst('m:in');
+            }, { capture: true, passive: true });
+            editModalEl.addEventListener('focusout', () => {
+                record('m:focusout', true);
+                startBurst('m:out');
+            }, { capture: true, passive: true });
         }
 
         if (typeof win.addEventListener === 'function') {

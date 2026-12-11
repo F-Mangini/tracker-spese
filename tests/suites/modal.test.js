@@ -2053,4 +2053,197 @@ export default function register(test) {
         assert.equal(modalBody.style.paddingBottom, '');
         assert.equal(modal.style.height, '');
     });
+
+    test('Chiusura tastiera con indietro su Pagamento, Categoria e Tag lascia la tendina aperta non editabile e riporta la modale alla base', () => {
+        const { ModalInteractions, ModalMobileController } = loadUiViews();
+        const classes = new Set();
+        const listeners = {};
+        const modalListeners = {};
+        const scheduled = new Map();
+        let nextTimerId = 1;
+        let activeElement = null;
+        let viewportHeight = 852;
+        let lastViewportHeight = 852;
+        const winScrollCalls = [];
+
+        const input = {
+            tagName: 'TEXTAREA',
+            dataset: {},
+            readOnly: true,
+            value: '',
+            listeners: {},
+            setAttribute() {},
+            removeAttribute() {},
+            matches: s => s === '.sd-input',
+            closest(s) {
+                if (s.includes('#sd-categoria')) return container;
+                if (s === '.searchable-dropdown') return container;
+                return null;
+            },
+            addEventListener(event, handler) {
+                this.listeners[event] = handler;
+            },
+            focus() {
+                activeElement = input;
+                if (this.listeners.focus) this.listeners.focus();
+            },
+            blur() {
+                activeElement = null;
+                if (this.listeners.blur) this.listeners.blur();
+            }
+        };
+        const list = { innerHTML: '', querySelectorAll: () => [] };
+        const catGroup = { getBoundingClientRect: () => ({ top: 240 + 100 - modalBody.scrollTop }) };
+        const container = {
+            id: 'sd-categoria',
+            innerHTML: '',
+            classList: {
+                add(cls) { classes.add(cls); },
+                remove(cls) { classes.delete(cls); },
+                contains(cls) { return classes.has(cls); }
+            },
+            closest: s => (s === '.form-group' ? catGroup : null),
+            querySelector(selector) {
+                if (selector === '.sd-input') return input;
+                if (selector === '.sd-list') return list;
+                return null;
+            }
+        };
+        const modalBody = {
+            scrollTop: 0,
+            clientHeight: 460,
+            _naturalHeight: 460,
+            style: {},
+            get scrollHeight() {
+                const padBottom = parseFloat(this.style.paddingBottom) || 16;
+                return this._naturalHeight + Math.max(0, padBottom - 16);
+            },
+            getBoundingClientRect: () => ({ top: 240, bottom: 700, height: 460 }),
+            scrollTo({ top }) {
+                this.scrollTop = top;
+            }
+        };
+        const overlay = { scrollTop: 35 };
+        const modal = {
+            scrollTop: 22,
+            style: {},
+            contains: el => el === input || el === container,
+            getBoundingClientRect: () => ({ top: 172, height: 610 }),
+            querySelector(selector) {
+                if (selector === '.modal-body') return modalBody;
+                return null;
+            },
+            addEventListener(event, handler) {
+                modalListeners[event] = handler;
+            }
+        };
+        const doc = {
+            get activeElement() { return activeElement; },
+            getElementById(id) {
+                if (id === 'sd-categoria') return container;
+                if (id === 'edit-modal') return modal;
+                if (id === 'modal-overlay') return overlay;
+                return null;
+            },
+            querySelector(selector) {
+                if (selector === '#edit-modal .searchable-dropdown.open') {
+                    return classes.has('open') ? container : null;
+                }
+                return null;
+            }
+        };
+        const win = {
+            innerHeight: 852,
+            scrollY: 40,
+            visualViewport: {
+                get height() { return viewportHeight; },
+                offsetTop: 40
+            },
+            getComputedStyle: () => ({ paddingTop: '16px', paddingBottom: '16px' }),
+            scrollTo(x, y) {
+                winScrollCalls.push([x, y]);
+                this.scrollY = y;
+            }
+        };
+        const runAllTimers = () => {
+            const entries = [...scheduled.entries()];
+            scheduled.clear();
+            entries.forEach(([, fn]) => fn());
+        };
+
+        ModalInteractions.createSearchableDropdown({
+            containerId: 'sd-categoria',
+            items: [
+                { id: 'altro', emoji: '📦', nome: 'Altro' },
+                { id: 'bar', emoji: '☕', nome: 'Bar' }
+            ],
+            currentValue: 'altro',
+            document: doc,
+            setTimeout: fn => {
+                const id = nextTimerId++;
+                scheduled.set(id, fn);
+                return id;
+            }
+        });
+        ModalMobileController.bindFocusScrollAlignment({
+            document: doc,
+            window: win,
+            setTimeout: fn => {
+                const id = nextTimerId++;
+                scheduled.set(id, fn);
+                return id;
+            },
+            clearTimeout: id => { scheduled.delete(id); }
+        });
+
+        const mobileOptions = {
+            document: doc,
+            window: win,
+            isModalOpen: () => true,
+            getLastViewportHeight: () => lastViewportHeight,
+            setLastViewportHeight: v => { lastViewportHeight = v; },
+            setKeyboardWatchTimer: () => {},
+            setInterval: () => 1,
+            clearInterval: () => {},
+            exitDropdownEditing: dd => ModalInteractions.exitDropdownEditing(dd)
+        };
+        ModalMobileController.startViewportWatch(mobileOptions);
+
+        // 1° tap apre dropdown readonly, 2° tap entra in scrittura e scorre Categoria in prima riga azzerando eventuali scroll antenati
+        input.listeners.mousedown({ preventDefault() {} });
+        runAllTimers();
+        input.listeners.mousedown({ preventDefault() {} });
+        modalListeners.focusin({ target: input });
+        assert(classes.has('open'));
+        assert.equal(input.readOnly, false);
+        assert.equal(modalBody.scrollTop, 84);
+        assert.equal(modal.scrollTop, 0);
+        assert.equal(overlay.scrollTop, 0);
+        assert.deepEqual(winScrollCalls[0], [0, 0]);
+
+        // Tastiera si apre (in piu frame animati) -> poi si chiude con Indietro (anche in piu frame)
+        viewportHeight = 760;
+        ModalMobileController.handleViewportChange(mobileOptions);
+        viewportHeight = 520;
+        ModalMobileController.handleViewportChange(mobileOptions);
+
+        viewportHeight = 680;
+        ModalMobileController.handleViewportChange(mobileOptions);
+        viewportHeight = 840;
+        ModalMobileController.handleViewportChange(mobileOptions);
+
+        // La tendina resta aperta ma esce dalla scrittura testuale e la modale torna alla base
+        assert(classes.has('open'), 'La tendina deve restare selezionata/aperta');
+        assert.equal(input.readOnly, true, 'Il campo deve tornare non editabile');
+        assert.equal(input.value, '📦 Altro', 'Valore vuoto ripristina la voce selezionata');
+        assert.equal(modalBody.scrollTop, 0, 'La modale deve tornare alla posizione base');
+        runAllTimers();
+        assert.equal(modal.style.height, '');
+        assert.equal(modalBody.style.paddingBottom, '');
+
+        // Un nuovo tap sulla tendina aperta rientra correttamente in scrittura
+        input.listeners.mousedown({ preventDefault() {} });
+        assert.equal(input.readOnly, false);
+        assert(classes.has('open'));
+    });
 };

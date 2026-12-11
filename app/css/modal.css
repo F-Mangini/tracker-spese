@@ -10,6 +10,7 @@
     align-items: flex-end;
     justify-content: center;
     overflow: hidden;
+    overflow: clip;
     overscroll-behavior: none;
     touch-action: pan-y;
     animation: overlayIn 0.2s ease;
@@ -40,6 +41,7 @@
     max-width: 480px;
     max-height: 90vh;
     overflow: hidden;
+    overflow: clip;
     overscroll-behavior: contain;
     touch-action: pan-y;
     display: flex;

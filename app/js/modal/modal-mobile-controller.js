@@ -659,8 +659,12 @@ export const ModalMobileController = (() => {
     }
 
     function scrollBodyTo(modalBody, top, smooth) {
+        if (!smooth) {
+            modalBody.scrollTop = top;
+            return;
+        }
         if (typeof modalBody.scrollTo === 'function') {
-            modalBody.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
+            modalBody.scrollTo({ top, behavior: 'smooth' });
         } else {
             modalBody.scrollTop = top;
         }
@@ -770,7 +774,7 @@ export const ModalMobileController = (() => {
             }
         };
 
-        const alignGroup = (group, { smooth = true } = {}) => {
+        const alignGroup = (group, { smooth = false } = {}) => {
             if (!group) return false;
             clearTimers();
 
@@ -800,29 +804,31 @@ export const ModalMobileController = (() => {
             scrollBodyTo(modalBody, targetScrollTop, smooth);
 
             if (neededExtra < extraPaddingBottom) {
-                cleanupTimerId = setTimer(() => {
-                    cleanupTimerId = null;
-                    if (activeGroup === group) {
-                        applyExtraPadding(neededExtra);
-                    }
-                }, smooth ? 280 : 0);
+                if (smooth) {
+                    cleanupTimerId = setTimer(() => {
+                        cleanupTimerId = null;
+                        if (activeGroup === group) {
+                            applyExtraPadding(neededExtra);
+                        }
+                    }, 350);
+                } else {
+                    applyExtraPadding(neededExtra);
+                }
             }
 
-            if (smooth) {
-                settleTimerId = setTimer(() => {
-                    settleTimerId = null;
-                    if (activeGroup !== group) return;
-                    stabilizeAncestorScroll();
-                    const refreshedTarget = computeTargetScrollTop(group);
-                    const refreshedExtra = computeNeededExtraPadding(refreshedTarget);
-                    if (refreshedExtra > extraPaddingBottom) {
-                        applyExtraPadding(refreshedExtra);
-                    }
-                    if (Math.abs((modalBody.scrollTop || 0) - refreshedTarget) > 2) {
-                        scrollBodyTo(modalBody, refreshedTarget, true);
-                    }
-                }, 180);
-            }
+            settleTimerId = setTimer(() => {
+                settleTimerId = null;
+                if (activeGroup !== group) return;
+                stabilizeAncestorScroll();
+                const refreshedTarget = computeTargetScrollTop(group);
+                const refreshedExtra = computeNeededExtraPadding(refreshedTarget);
+                if (refreshedExtra > extraPaddingBottom) {
+                    applyExtraPadding(refreshedExtra);
+                }
+                if (Math.abs((modalBody.scrollTop || 0) - refreshedTarget) > 2) {
+                    scrollBodyTo(modalBody, refreshedTarget, false);
+                }
+            }, 180);
 
             return true;
         };
@@ -841,12 +847,18 @@ export const ModalMobileController = (() => {
             }
 
             scrollBodyTo(modalBody, 0, true);
-            cleanupTimerId = setTimer(() => {
+            const startedAt = Date.now();
+            const pollRelease = () => {
                 cleanupTimerId = null;
-                if (!activeGroup) {
+                if (activeGroup) return;
+                if ((modalBody.scrollTop || 0) <= 1 || (Date.now() - startedAt) >= 550) {
+                    scrollBodyTo(modalBody, 0, false);
                     releaseLayoutLock();
+                    return;
                 }
-            }, 280);
+                cleanupTimerId = setTimer(pollRelease, 50);
+            };
+            cleanupTimerId = setTimer(pollRelease, 280);
             return true;
         };
 
@@ -858,7 +870,7 @@ export const ModalMobileController = (() => {
                 const nextGroup = getAlignableFormGroup(active, modal);
                 if (nextGroup) {
                     if (nextGroup !== activeGroup) {
-                        alignGroup(nextGroup, { smooth: true });
+                        alignGroup(nextGroup, { smooth: false });
                     }
                     return;
                 }
@@ -871,7 +883,7 @@ export const ModalMobileController = (() => {
             if (doc && doc.activeElement && doc.activeElement !== target) return;
             const group = getAlignableFormGroup(target, modal);
             if (group) {
-                alignGroup(group, { smooth: true });
+                alignGroup(group, { smooth: false });
             } else {
                 scheduleFocusOutCheck();
             }

@@ -2020,13 +2020,11 @@ export default function register(test) {
         assert.equal(modalBody.scrollTop, 276);
         assert.equal(modalBody.style.paddingBottom, '292px');
 
-        // Passaggio diretto da Nota a Tag editabile: porta Tag in prima riga (184 - 16 = 168) e riduce padding dopo lo scroll
+        // Passaggio diretto da Nota a Tag editabile: porta subito Tag in prima riga (184 - 16 = 168) e aggiorna padding senza ritardi
         listeners.focusout({ target: notaInput });
         activeElement = tagInput;
         listeners.focusin({ target: tagInput });
         assert.equal(modalBody.scrollTop, 168);
-        assert.equal(modalBody.style.paddingBottom, '292px');
-        runAllTimers();
         assert.equal(modalBody.style.paddingBottom, '184px');
 
         // Quando nulla e selezionato torna alla base (scrollTop = 0) e rilascia lock altezza e padding

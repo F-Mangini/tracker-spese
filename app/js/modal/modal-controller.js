@@ -4,6 +4,7 @@
 
 import { ModalFormController } from './modal-form-controller.js';
 import { ModalMobileController } from './modal-mobile-controller.js';
+import { ModalView } from './modal-view.js';
 
 export const ModalController = (() => {
     function getDocument(options) {
@@ -180,8 +181,12 @@ export const ModalController = (() => {
             toInputTime: date => options.toInputTime(date)
         });
 
+        const orderedMethods = ModalView.orderDropdownItemsByUsage(
+            options.methods,
+            ModalView.getMethodStats(spese)
+        );
         options.initSearchableDropdown('sd-categoria', options.categories, spesa.categoria || 'altro');
-        options.initSearchableDropdown('sd-metodo', options.methods, spesa.metodo || 'carta');
+        options.initSearchableDropdown('sd-metodo', orderedMethods, spesa.metodo || 'carta');
 
         options.setEditTags(Array.isArray(spesa.tags) ? [...spesa.tags] : []);
         options.initTagInput();

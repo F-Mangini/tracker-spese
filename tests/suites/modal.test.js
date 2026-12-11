@@ -807,8 +807,54 @@ export default function register(test) {
 
         assert.deepEqual(allTags, ['casa', 'lavoro', 'salute', 'viaggio']);
         assert.equal(suggestions[0].tag, 'salute');
+        assert.equal(suggestions[0].icon, '\uD83D\uDD50');
+        assert.equal(suggestions[1].tag, 'casa');
+        assert.equal(suggestions[1].icon, '');
+        assert(suggestions.every(item => item.icon !== '\u2b50'), 'Nessun tag deve mostrare la stellina');
+        const fullTagHtml = ModalView.renderTagList({ allTags, currentTags: [], filter: '', stats });
+        assert(!fullTagHtml.includes('\u2b50'));
         assert(filteredHtml.includes('data-tag="viaggio"'));
         assert(createHtml.includes('data-tag="nuovotag"'));
+    });
+
+    test('Vista modale ordina metodi di pagamento per piu recente e frequenza senza stellina e limita tendine a 3 voci', () => {
+        const { ModalView } = loadUiViews();
+        const methods = [
+            { id: 'bonifico', emoji: '🏦', nome: 'Bonifico' },
+            { id: 'carta', emoji: '💳', nome: 'Carta' },
+            { id: 'contanti', emoji: '💵', nome: 'Contanti' },
+            { id: 'satispay', emoji: '📱', nome: 'Satispay' }
+        ];
+        const spese = [
+            expense({ id: '1', data: '2026-05-10T10:00:00.000Z', metodo: 'carta' }),
+            expense({ id: '2', data: '2026-05-11T10:00:00.000Z', metodo: 'carta' }),
+            expense({ id: '3', data: '2026-05-12T10:00:00.000Z', metodo: 'carta' }),
+            expense({ id: '4', data: '2026-05-13T10:00:00.000Z', metodo: 'contanti' }),
+            expense({ id: '5', data: '2026-05-14T10:00:00.000Z', metodo: 'contanti' }),
+            expense({ id: '6', data: '2026-05-15T10:00:00.000Z', metodo: 'satispay' })
+        ];
+
+        const stats = ModalView.getMethodStats(spese);
+        const ordered = ModalView.orderDropdownItemsByUsage(methods, stats);
+        assert.deepEqual(ordered.map(item => item.id), ['satispay', 'carta', 'contanti', 'bonifico']);
+        assert.equal(ordered[0].hintIcon, '\uD83D\uDD50');
+        assert(ordered.slice(1).every(item => !item.hintIcon));
+        assert(ordered.every(item => item.hintIcon !== '\u2b50'));
+
+        const defaultHtml = ModalView.renderDropdownList(ordered, 'carta', { showHints: true });
+        assert(defaultHtml.includes('\uD83D\uDD50'));
+        assert(!defaultHtml.includes('\u2b50'));
+
+        const filteredHtml = ModalView.renderDropdownList(ordered, 'carta', { showHints: false });
+        assert(!filteredHtml.includes('\uD83D\uDD50'));
+
+        const emptyOrdered = ModalView.orderDropdownItemsByUsage(methods, ModalView.getMethodStats([]));
+        assert.deepEqual(emptyOrdered.map(item => item.id), ['bonifico', 'carta', 'contanti', 'satispay']);
+        assert(emptyOrdered.every(item => !item.hintIcon));
+
+        const modalCss = readAppFile('css/modal.css');
+        assert(/#sd-metodo\s+\.sd-list,\s*#sd-categoria\s+\.sd-list\s*\{[^}]*max-height\s*:\s*108px/.test(modalCss),
+            'Pagamento e Categoria devono mostrare 3 voci visibili (108px) come Tag');
     });
 
     test('Controller form modale popola campi, legge dati e collega micro-eventi', () => {

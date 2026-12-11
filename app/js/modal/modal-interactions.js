@@ -527,7 +527,9 @@ export const ModalInteractions = (() => {
             }
 
             highlightIdx = -1;
-            list.innerHTML = ModalView.renderDropdownList(filtered, input.dataset.value);
+            list.innerHTML = ModalView.renderDropdownList(filtered, input.dataset.value, {
+                showHints: !String(filter || '').trim()
+            });
 
             list.querySelectorAll('.sd-item').forEach(el => {
                 el.addEventListener('mousedown', e => {

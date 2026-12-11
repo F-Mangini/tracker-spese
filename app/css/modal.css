@@ -464,7 +464,18 @@
 
 #sd-metodo .sd-list,
 #sd-categoria .sd-list {
-    max-height: 144px;
+    max-height: 108px;
+}
+
+#sd-metodo .sd-item {
+    justify-content: space-between;
+}
+
+#sd-metodo .sd-item > span:first-child,
+#sd-categoria .sd-item {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .sd-empty {

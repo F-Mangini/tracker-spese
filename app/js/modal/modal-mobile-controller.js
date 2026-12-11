@@ -701,6 +701,10 @@ export const ModalMobileController = (() => {
         let resetTimerId = null;
         let cleanupTimerId = null;
         let settleTimerId = null;
+        let touchEndTimerId = null;
+        let deferredAlignTimerId = null;
+        let inTouchEnd = false;
+        let deferredAlignGroup = null;
 
         const clearTimers = () => {
             if (resetTimerId !== null) {
@@ -715,6 +719,11 @@ export const ModalMobileController = (() => {
                 clearTimer(settleTimerId);
                 settleTimerId = null;
             }
+            if (deferredAlignTimerId !== null) {
+                clearTimer(deferredAlignTimerId);
+                deferredAlignTimerId = null;
+            }
+            deferredAlignGroup = null;
         };
 
         const applyExtraPadding = value => {
@@ -878,12 +887,57 @@ export const ModalMobileController = (() => {
             }, 40);
         };
 
+        const flushDeferredAlign = () => {
+            if (!deferredAlignGroup) return;
+            const group = deferredAlignGroup;
+            deferredAlignGroup = null;
+            if (deferredAlignTimerId !== null) {
+                clearTimer(deferredAlignTimerId);
+                deferredAlignTimerId = null;
+            }
+            const active = doc && doc.activeElement;
+            if (getAlignableFormGroup(active, modal) === group) {
+                alignGroup(group, { smooth: false });
+            }
+        };
+
+        modal.addEventListener('touchend', () => {
+            inTouchEnd = true;
+            if (touchEndTimerId !== null) clearTimer(touchEndTimerId);
+            touchEndTimerId = setTimer(() => {
+                touchEndTimerId = null;
+                inTouchEnd = false;
+            }, 60);
+        }, { capture: true, passive: true });
+
+        modal.addEventListener('mousedown', () => {
+            inTouchEnd = false;
+            if (touchEndTimerId !== null) {
+                clearTimer(touchEndTimerId);
+                touchEndTimerId = null;
+            }
+        }, true);
+
+        modal.addEventListener('click', () => {
+            inTouchEnd = false;
+            flushDeferredAlign();
+        }, true);
+
         modal.addEventListener('focusin', event => {
             const target = event && event.target;
             if (doc && doc.activeElement && doc.activeElement !== target) return;
             const group = getAlignableFormGroup(target, modal);
             if (group) {
-                alignGroup(group, { smooth: false });
+                if (inTouchEnd) {
+                    clearTimers();
+                    deferredAlignGroup = group;
+                    deferredAlignTimerId = setTimer(() => {
+                        deferredAlignTimerId = null;
+                        flushDeferredAlign();
+                    }, 40);
+                } else {
+                    alignGroup(group, { smooth: false });
+                }
             } else {
                 scheduleFocusOutCheck();
             }
@@ -907,6 +961,11 @@ export const ModalMobileController = (() => {
             },
             reset() {
                 clearTimers();
+                inTouchEnd = false;
+                if (touchEndTimerId !== null) {
+                    clearTimer(touchEndTimerId);
+                    touchEndTimerId = null;
+                }
                 stabilizeAncestorScroll();
                 scrollBodyTo(modalBody, 0, false);
                 releaseLayoutLock();

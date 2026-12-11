@@ -2239,8 +2239,22 @@ export default function register(test) {
         assert.equal(modal.style.height, '');
         assert.equal(modalBody.style.paddingBottom, '');
 
-        // Un nuovo tap sulla tendina aperta rientra correttamente in scrittura
+        // Un nuovo tap touch (touchend -> focusin -> mousedown -> click) non sposta il campo prima del click compatibilita
+        input.listeners.touchstart({ touches: [{ clientX: 80, clientY: 420 }] });
+        modalListeners.touchend({});
+        input.listeners.touchend({});
+        modalListeners.focusin({ target: input });
+        assert.equal(input.readOnly, false);
+        assert(classes.has('open'));
+        assert.equal(modalBody.scrollTop, 0, 'Durante touchend Categoria resta fermo finche non passa mousedown/click');
+
+        modalListeners.mousedown({});
         input.listeners.mousedown({ preventDefault() {} });
+        assert.equal(modalBody.scrollTop, 0, 'Anche su mousedown Categoria resta ancora fermo');
+
+        modalListeners.click({});
+        input.listeners.click();
+        assert.equal(modalBody.scrollTop, 84, 'Dopo click compatibilita Categoria si allinea subito in prima riga');
         assert.equal(input.readOnly, false);
         assert(classes.has('open'));
     });

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "wmm-stable-launch-";
-const STATIC_CACHE = `${CACHE_PREFIX}static-v24`;
+const STATIC_CACHE = `${CACHE_PREFIX}static-v25`;
 
 const PRECACHE_URLS = [
   "./",

@@ -541,11 +541,16 @@
     opacity: 1;
 }
 
-.tag-form-group > label {
+.tag-form-group > label,
+.nota-form-group > label {
     transition: margin-left 0.18s ease;
 }
 
 #edit-modal:has(#sd-categoria.open) .tag-form-group > label {
+    margin-left: calc(50% + 6px);
+}
+
+#edit-modal:has(#sd-categoria.open):has(#tag-chips:empty) .nota-form-group > label {
     margin-left: calc(50% + 6px);
 }
 

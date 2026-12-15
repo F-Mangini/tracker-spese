@@ -861,8 +861,13 @@ export default function register(test) {
             'I tag inseriti devono allinearsi e riempirsi da destra a sinistra');
         assert(/#edit-modal:has\(#sd-categoria\.open\)\s+\.tag-form-group\s*>\s*label\s*\{[^}]*margin-left\s*:\s*calc\(50%\s*\+\s*6px\)/.test(modalCss),
             'Con Categoria aperta la label Tag deve spostarsi nella colonna destra');
+        assert(/#edit-modal:has\(#sd-categoria\.open\):has\(#tag-chips:empty\)\s+\.nota-form-group\s*>\s*label\s*\{[^}]*margin-left\s*:\s*calc\(50%\s*\+\s*6px\)/.test(modalCss),
+            'Con Categoria aperta e senza tag anche la label Nota deve spostarsi nella colonna destra');
         assert(/#edit-modal:has\(#sd-categoria\.open\)\s+\.tag-dropdown\s+\.sd-input\s*\{[^}]*padding-left\s*:\s*calc\(50%\s*\+\s*6px\)/.test(modalCss),
             'Con Categoria aperta Aggiungi tag deve spostarsi nella colonna destra');
+        const indexHtml = readAppFile('index.html');
+        assert(indexHtml.includes('class="form-group nota-form-group"'),
+            'Il gruppo Nota deve esporre la classe nota-form-group per lo spostamento della sola label');
     });
 
     test('Controller form modale popola campi, legge dati e collega micro-eventi', () => {
